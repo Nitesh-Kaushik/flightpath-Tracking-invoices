@@ -1,0 +1,437 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── RBAC ───────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MEMBER
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  role          UserRole @default(MEMBER)
+  tenantId      String?
+  tenant        Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  permissions   MemberPermission[]
+  notifications Notification[]
+  apkSessions   ApkSession[]
+  auditLogs     AuditLog[]
+
+  ownedAccounts      Account[]        @relation("AccountOwner")
+  ownedCards         Card[]           @relation("CardOwner")
+  ownedGiftCards     GiftCard[]       @relation("GiftCardOwner")
+  ownedOrderRuns     OrderRun[]       @relation("OrderRunOwner")
+  ownedTracking      TrackingEntry[]  @relation("TrackingOwner")
+  ownedInvoices      InvoiceRecord[]  @relation("InvoiceOwner")
+  ownedInventory     InventoryItem[]  @relation("InventoryOwner")
+
+  @@index([tenantId])
+}
+
+model MemberPermission {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Sidebar module access flags
+  dashboard           Boolean @default(true)
+  members             Boolean @default(false)
+  cards               Boolean @default(false)
+  giftCards           Boolean @default(false)
+  invoices            Boolean @default(false)
+  flipkartAccounts    Boolean @default(true)
+  couponsSuperCoins   Boolean @default(true)
+  checkout            Boolean @default(true)
+  processingOrders    Boolean @default(true)
+  tracking            Boolean @default(true)
+  invoiceOrders       Boolean @default(true)
+  smsApk              Boolean @default(true)
+  inventory           Boolean @default(false)
+  tenants             Boolean @default(false)
+
+  @@unique([userId])
+}
+
+// ─── Multi-tenant (Phase B) ─────────────────────────────────────────────────
+
+model Tenant {
+  id                   String   @id @default(cuid())
+  name                 String
+  code                 String   @unique
+  billingEmail         String?
+  isActive             Boolean  @default(true)
+  subscriptionMonths   Int       @default(12)
+  subscriptionStartsAt DateTime  @default(now())
+  subscriptionEndsAt   DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  users      User[]
+  inventory  InventoryItem[]
+
+  @@index([subscriptionEndsAt])
+}
+
+// ─── Core Domain Tables (CSV-aligned) ───────────────────────────────────────
+
+enum AccountType {
+  Gmail
+  GmailRedirect @map("Gmail Redirect")
+  DomainMain    @map("Domain Main")
+}
+
+enum AccountStatus {
+  Active
+  Failed
+  Blocked
+  Cooldown
+}
+
+model Account {
+  id          String        @id @default(cuid())
+  ownerId     String?
+  owner       User?         @relation("AccountOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  email       String        @unique
+  domainEmail String?
+  gmail       String?
+  mobile      String?       // registered phone for Flipkart / OTP routing
+  otpKey      String?       // FP-… key from sms-otp-forwarder platform
+  password    String        @default("") // legacy plaintext — migrate to passwordEnc
+  passwordEnc String?       // AES-256-GCM encrypted Flipkart login password
+  accountType AccountType
+  url         String        @default("https://www.flipkart.com")
+  manualOtp   Boolean       @default(false)
+  status      AccountStatus @default(Active)
+  lastLoginAt DateTime?
+  proxyUrl    String?
+  storageState Json?        // Playwright persisted session
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  coupons     Coupon[]
+  orderRuns   OrderRunAccount[]
+  tracking    TrackingEntry[]
+  superCoinBalance Int?     @default(0)
+  superCoinUpdatedAt DateTime?
+
+  @@index([ownerId])
+}
+
+model Card {
+  id           String   @id @default(cuid())
+  ownerId      String?
+  owner        User?    @relation("CardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  bank         String
+  cardName     String
+  cardType     String
+  // AES-256-GCM encrypted blobs (iv:authTag:ciphertext base64)
+  cardNoEnc    String
+  validThruEnc String
+  cvvEnc       String
+  cardPasswordEnc String?
+  mobileNo     String?
+  corpId       String?
+  employeeId   String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  orderRuns    OrderRun[]
+
+  @@index([ownerId])
+}
+
+model GiftCard {
+  id                String   @id @default(cuid())
+  ownerId           String?
+  owner             User?    @relation("GiftCardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  giftCardNoEnc     String
+  giftCardPasswordEnc String
+  balance           Decimal? @db.Decimal(12, 2)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  orderRuns         OrderRun[]
+
+  @@index([ownerId])
+}
+
+model Coupon {
+  id        String   @id @default(cuid())
+  coupon    String
+  accountId String
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([coupon, accountId])
+  @@index([accountId])
+}
+
+enum PaymentOption {
+  COD
+  Card
+  GiftCard @map("Gift Card")
+}
+
+enum OrderRunStatus {
+  Queued
+  LoggingIn
+  InCart
+  ApplyingOffers
+  Payment
+  PlacingOrder
+  Success
+  Failed
+  ConstraintFailed
+  CaptchaBlocked
+  ManualIntervention
+  Cancelled
+}
+
+model OrderRun {
+  id        String   @id @default(cuid())
+  ownerId   String?
+  owner     User?    @relation("OrderRunOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // ── Core (sample_orders.csv) ──
+  productUrl    String
+  quantity      Int      @default(1)
+  repeatCount   Int      @default(1)
+  totalPrice    Decimal  @db.Decimal(12, 2)
+
+  // ── Routing ──
+  accountEmails String[] // denormalized for quick display
+  paymentOption PaymentOption
+
+  // ── Offers ──
+  superCoin       Boolean @default(false)
+  superCoinOffer  Boolean @default(false)
+
+  // ── Constraints ──
+  latestDeliveryDate DateTime?
+
+  // ── Shipping ──
+  addressFullName String
+  addressMobile   String
+  pinCode         String
+  locality        String
+  fullAddress     String
+
+  // ── Dynamic payment joins ──
+  cardId     String?
+  card       Card?     @relation(fields: [cardId], references: [id])
+  giftCardId String?
+  giftCard   GiftCard? @relation(fields: [giftCardId], references: [id])
+
+  // ── Execution state ──
+  status          OrderRunStatus @default(Queued)
+  currentIteration Int           @default(0)
+  errorMessage    String?
+  cartTotal       Decimal?       @db.Decimal(12, 2)
+  estimatedDelivery DateTime?
+  flipkartOrderId String?
+  jobId           String?        // BullMQ job ID
+
+  accounts OrderRunAccount[]
+  otpSessions OtpSession[]
+  tracking TrackingEntry[]
+
+  @@index([ownerId])
+}
+
+model OrderRunAccount {
+  id         String   @id @default(cuid())
+  orderRunId String
+  orderRun   OrderRun @relation(fields: [orderRunId], references: [id], onDelete: Cascade)
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id])
+  sortOrder  Int      @default(0)
+
+  @@unique([orderRunId, accountId])
+}
+
+// ─── OTP & APK ──────────────────────────────────────────────────────────────
+
+enum OtpSessionStatus {
+  Pending
+  Received
+  Expired
+  Manual
+}
+
+model OtpSession {
+  id         String           @id @default(cuid())
+  orderRunId String?
+  orderRun   OrderRun?        @relation(fields: [orderRunId], references: [id], onDelete: SetNull)
+  accountEmail String
+  status     OtpSessionStatus @default(Pending)
+  otp        String?
+  deviceId   String?
+  expiresAt  DateTime
+  createdAt  DateTime         @default(now())
+  resolvedAt DateTime?
+
+  @@index([status, expiresAt])
+  @@index([accountEmail])
+}
+
+model ApkSession {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  deviceId     String   @unique
+  deviceName   String?
+  isConnected  Boolean  @default(false)
+  lastHeartbeat DateTime?
+  createdAt    DateTime @default(now())
+}
+
+// ─── Tracking & Invoices ────────────────────────────────────────────────────
+
+enum TrackingSource {
+  Internal
+  FastTrack
+  Merged
+}
+
+enum ReturnStatus {
+  None
+  ReturnRequested
+  InTransit
+  Returned
+  Rejected
+}
+
+enum RefundStatus {
+  None
+  Pending
+  Processed
+  Failed
+}
+
+model TrackingEntry {
+  id              String         @id @default(cuid())
+  ownerId         String?
+  owner           User?          @relation("TrackingOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  source          TrackingSource @default(Internal)
+  flipkartOrderId String
+  orderItemName   String?
+  amount          Decimal?       @db.Decimal(12, 2)
+  deliveryDate    DateTime?
+  deliveryStatus  String?
+  deliveryOtp     String?        // Delivery Verification PIN scraped from My Orders
+  trackingId      String?
+  pinCode         String?
+  gstNumber       String?
+  paymentMode     String?
+  orderDetailUrl  String?
+  returnStatus    ReturnStatus   @default(None)
+  refundStatus    RefundStatus   @default(None)
+  returnNotes     String?
+  accountId       String?
+  account         Account?       @relation(fields: [accountId], references: [id])
+  orderRunId      String?
+  orderRun        OrderRun?      @relation(fields: [orderRunId], references: [id])
+  capturedAt      DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([flipkartOrderId])
+  @@index([source])
+  @@index([ownerId])
+}
+
+model InvoiceRecord {
+  id              String   @id @default(cuid())
+  ownerId         String?
+  owner           User?    @relation("InvoiceOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  orderId         String?
+  invoiceNo       String?
+  trackingId      String?
+  shippingAddress String?
+  totalAmount     Decimal? @db.Decimal(12, 2)
+  gstNumber       String?
+  gstAmount       Decimal? @db.Decimal(12, 2)
+  pdfUrl          String?
+  pdfPath         String?
+  parsedAt        DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  @@index([ownerId])
+}
+
+// ─── Inventory ledger (Phase B) ─────────────────────────────────────────────
+
+model InventoryItem {
+  id           String   @id @default(cuid())
+  ownerId      String?
+  owner        User?    @relation("InventoryOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  tenantId     String?
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  sku          String
+  productName  String
+  purchasedQty Int      @default(0)
+  assignedQty  Int      @default(0)
+  returnedQty  Int      @default(0)
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([sku, ownerId])
+  @@index([ownerId])
+  @@index([tenantId])
+}
+
+// ─── System ─────────────────────────────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  type      String   // CAPTCHA_BLOCKED, ORDER_FAILED, OTP_TIMEOUT, etc.
+  title     String
+  message   String
+  metadata  Json?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+}
+
+model SystemSetting {
+  id    String @id @default("singleton")
+  key   String @unique
+  value Json
+
+  @@map("system_settings")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id])
+  action    String
+  entity    String
+  entityId  String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+}

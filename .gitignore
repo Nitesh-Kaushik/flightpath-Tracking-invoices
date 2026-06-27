@@ -1,0 +1,25 @@
+node_modules/
+dist/
+.next/
+.turbo/
+coverage/
+*.log
+.env
+.env.local
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+apps/api/uploads/
+apps/web/.next/
+packages/*/dist/
+android/**/build/
+android/**/.gradle/
+flipkart-deploy.tgz
+*.tgz
+*.apk
+*.keystore
+
+# Large workflow reference binaries (see docs/reference/workflow-assets/README.md)
+docs/reference/workflow-assets/png/
+docs/reference/workflow-assets/data/*.pdf

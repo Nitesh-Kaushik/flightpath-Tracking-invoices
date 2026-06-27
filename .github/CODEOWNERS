@@ -1,0 +1,28 @@
+# Auto-request reviewers on PRs (GitHub CODEOWNERS)
+# https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+# Lead — schema & production deploy
+/packages/database/ @virrdhiman
+/scripts/deploy-to-vps.ps1 @virrdhiman
+
+# Vishal — checkout bot, OTP, order worker
+/packages/automation/src/flipkart-checkout-bot.ts @Vishal-scripts
+/packages/automation/src/otp-session-manager.ts @Vishal-scripts
+/packages/automation/src/crypto.ts @Vishal-scripts
+/apps/api/src/queues/order-runs* @Vishal-scripts
+
+# Ritik — Playwright scrapers, scraper queues, API routes, dashboard
+/packages/automation/src/supercoin-scraper.ts @Ritik0088
+/packages/automation/src/tracking-scraper.ts @Ritik0088
+/packages/automation/src/invoice-parser.ts @Ritik0088
+/apps/api/src/queues/supercoin-queue.ts @Ritik0088
+/apps/api/src/queues/tracking-queue.ts @Ritik0088
+/apps/api/src/routes/ @Ritik0088
+/apps/web/ @Ritik0088
+
+# Shared — both review worker changes (checkout + scraper jobs)
+/apps/api/src/worker.ts @Vishal-scripts @Ritik0088
+
+# Team docs — lead reviews
+/docs/TEAM_WORKFLOW.md @virrdhiman
+/docs/TEAM_ROSTER_AND_ASSIGNMENTS.md @virrdhiman

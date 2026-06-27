@@ -1,0 +1,5 @@
+email,domain_email,gmail,password,account_type,url,manual_otp
+flipkart1@example.com,,,12345,gmail,,
+flipkart2@example.com,,maingmail@example.com,12345,gmail_redirect,,
+user@example.com,,,admin123,domain_main,https://example.com
+manual.only@example.com,,,,,,true

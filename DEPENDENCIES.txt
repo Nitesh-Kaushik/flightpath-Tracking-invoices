@@ -1,0 +1,79 @@
+================================================================================
+FLIPKART AUTOMATION SUITE — DEPENDENCIES
+================================================================================
+Last updated: 2026-06-20 07:29:27
+Regenerate: npm run docs:update (from Programs folder)
+
+SYSTEM SERVICES (required):
+  PostgreSQL 17   — Database (port 5432)
+  Redis 3.x       — BullMQ job queue (port 6379)
+  Node.js 18+     — Runtime
+  Playwright      — npx playwright install chromium
+
+--- flipkart-automation-suite ---
+  concurrently@^9.1.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  typescript@^5.7.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+
+--- @flipkart/api ---
+  @flipkart/automation@*  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @flipkart/database@*  — See PROJECT_MASTER_GUIDE.txt A10 section
+  bcryptjs@^2.4.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+  bullmq@^5.79.0  — Job queue
+  cors@^2.8.5  — See PROJECT_MASTER_GUIDE.txt A10 section
+  dotenv@^16.4.7  — See PROJECT_MASTER_GUIDE.txt A10 section
+  express@^4.21.2  — HTTP API
+  express-rate-limit@^7.5.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  ioredis@^5.11.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  jsonwebtoken@^9.0.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  multer@^1.4.5-lts.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  pino@^9.6.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  pino-http@^10.3.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  socket.io@^4.8.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  xlsx@^0.18.5  — See PROJECT_MASTER_GUIDE.txt A10 section
+  zod@^3.24.1  — Validation
+  @types/bcryptjs@^2.4.6  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/express@^5.0.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/jsonwebtoken@^9.0.7  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/multer@^1.4.12  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/node@^22.10.7  — See PROJECT_MASTER_GUIDE.txt A10 section
+  tsx@^4.19.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  typescript@^5.7.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+
+--- @flipkart/web ---
+  clsx@^2.1.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  lucide-react@^0.469.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  next@^15.1.4  — Dashboard UI
+  papaparse@^5.4.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  react@^19.0.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  react-dom@^19.0.0  — See PROJECT_MASTER_GUIDE.txt A10 section
+  socket.io-client@^4.8.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  xlsx@^0.18.5  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/node@^22.10.7  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/papaparse@^5.3.15  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/react@^19.0.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/react-dom@^19.0.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  autoprefixer@^10.4.20  — See PROJECT_MASTER_GUIDE.txt A10 section
+  postcss@^8.4.49  — See PROJECT_MASTER_GUIDE.txt A10 section
+  tailwindcss@^3.4.17  — See PROJECT_MASTER_GUIDE.txt A10 section
+  typescript@^5.7.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+
+--- @flipkart/database ---
+  @prisma/client@^6.3.1  — Database ORM
+  bcryptjs@^2.4.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+  dotenv@^16.6.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  prisma@^6.3.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  tsx@^4.19.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  typescript@^5.7.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+
+--- @flipkart/automation ---
+  @flipkart/database@*  — See PROJECT_MASTER_GUIDE.txt A10 section
+  pdf-parse@^1.1.1  — See PROJECT_MASTER_GUIDE.txt A10 section
+  playwright@^1.50.1  — Browser automation
+  playwright-extra@^4.3.6  — See PROJECT_MASTER_GUIDE.txt A10 section
+  puppeteer-extra-plugin-stealth@^2.11.2  — See PROJECT_MASTER_GUIDE.txt A10 section
+  xlsx@^0.18.5  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/node@^22.10.7  — See PROJECT_MASTER_GUIDE.txt A10 section
+  @types/pdf-parse@^1.1.4  — See PROJECT_MASTER_GUIDE.txt A10 section
+  typescript@^5.7.3  — See PROJECT_MASTER_GUIDE.txt A10 section
+
+================================================================================

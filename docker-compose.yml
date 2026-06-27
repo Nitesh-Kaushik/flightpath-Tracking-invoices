@@ -1,0 +1,54 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: flipkart_suite
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+    ports:
+      - "4000:4000"
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/flipkart_suite
+      REDIS_URL: redis://redis:6379
+      PORT: 4000
+      JWT_SECRET: change-me-in-production
+      OTP_WEBHOOK_SECRET: apk-shared-secret-change-me
+      ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      SOCKET_CORS_ORIGIN: http://localhost:3000
+      SEED_ADMIN_EMAIL: admin@flipkart-suite.local
+      SEED_ADMIN_PASSWORD: Admin@12345
+    depends_on:
+      - postgres
+      - redis
+    command: sh -c "npm run db:push -w @flipkart/database && npm run db:seed -w @flipkart/database && npm run dev -w @flipkart/api -- --worker"
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile.web
+      args:
+        API_URL: http://api:4000
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      API_URL: http://api:4000
+    depends_on:
+      - api
+
+volumes:
+  pgdata:

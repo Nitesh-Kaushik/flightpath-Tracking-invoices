@@ -1,0 +1,228 @@
+openapi: 3.1.0
+info:
+  title: Flipkart Automation Suite API
+  version: 1.0.0
+  description: REST API for commerce automation platform. Dashboard uses same-origin /api proxy.
+servers:
+  - url: https://flipkart.flightpath.co.in/api
+    description: Production (via Next.js proxy)
+  - url: http://localhost:4000/api
+    description: Direct API (local)
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    webhookSecret:
+      type: apiKey
+      in: header
+      name: x-webhook-secret
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [SUPER_ADMIN, ADMIN, MEMBER] }
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: accounts
+  - name: order-runs
+  - name: tracking
+  - name: inventory
+  - name: members
+  - name: webhooks
+paths:
+  /health:
+    get:
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: OK
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        '200': { description: Tokens + user }
+        '401': { description: Invalid credentials }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      security: []
+      responses:
+        '200': { description: New access token }
+  /auth/me:
+    get:
+      tags: [auth]
+      responses:
+        '200': { description: Current user }
+  /auth/credentials:
+    patch:
+      tags: [auth]
+      summary: Change email/password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [currentPassword]
+              properties:
+                currentPassword: { type: string }
+                newEmail: { type: string }
+                newPassword: { type: string }
+                name: { type: string }
+      responses:
+        '200': { description: Updated tokens }
+        '403': { description: Wrong current password }
+  /accounts:
+    get:
+      tags: [accounts]
+      summary: List accounts (owner-scoped)
+      responses:
+        '200': { description: Account array }
+    post:
+      tags: [accounts]
+      summary: Create account
+      responses:
+        '201': { description: Created }
+  /accounts/{id}:
+    patch:
+      tags: [accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Updated }
+    delete:
+      tags: [accounts]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Deleted }
+  /accounts/import:
+    post:
+      tags: [accounts]
+      summary: Bulk import accounts
+      responses:
+        '200': { description: Import count }
+  /accounts/export:
+    get:
+      tags: [accounts]
+      summary: Export XLSX
+      responses:
+        '200': { description: Excel file }
+  /order-runs:
+    get:
+      tags: [order-runs]
+      summary: List order runs
+      responses:
+        '200': { description: Runs }
+    post:
+      tags: [order-runs]
+      summary: Create and enqueue checkout job
+      responses:
+        '201': { description: Created run }
+  /order-runs/{id}/retry:
+    post:
+      tags: [order-runs]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Requeued }
+  /order-runs/{id}/otp/manual:
+    post:
+      tags: [order-runs]
+      summary: Submit manual OTP
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: OTP accepted }
+  /tracking/merged:
+    get:
+      tags: [tracking]
+      responses:
+        '200': { description: Tracking entries }
+  /tracking/{id}/return-refund:
+    patch:
+      tags: [tracking]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                returnStatus: { type: string }
+                refundStatus: { type: string }
+                returnNotes: { type: string }
+      responses:
+        '200': { description: Updated entry }
+  /inventory:
+    get:
+      tags: [inventory]
+      responses:
+        '200': { description: Inventory items }
+    post:
+      tags: [inventory]
+      responses:
+        '201': { description: Created }
+  /members:
+    get:
+      tags: [members]
+      responses:
+        '200': { description: Members }
+    post:
+      tags: [members]
+      responses:
+        '201': { description: Created }
+  /coupons/refresh-supercoins:
+    post:
+      tags: [accounts]
+      summary: Enqueue SuperCoin scrape jobs
+      responses:
+        '200': { description: Jobs queued }
+  /webhook/otp:
+    post:
+      tags: [webhooks]
+      security:
+        - webhookSecret: []
+      summary: APK OTP delivery
+      responses:
+        '200': { description: Accepted }

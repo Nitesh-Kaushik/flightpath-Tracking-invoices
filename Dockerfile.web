@@ -1,0 +1,21 @@
+FROM node:20-bookworm
+
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/web/package.json apps/web/
+COPY packages/database/package.json packages/database/
+
+RUN npm ci
+
+COPY apps/web apps/web
+COPY packages/database packages/database
+
+ARG API_URL=http://flipkart-api:4000
+ENV API_URL=${API_URL}
+
+RUN npm run generate -w @flipkart/database && npm run build -w @flipkart/database && npm run build -w @flipkart/web
+
+WORKDIR /app/apps/web
+EXPOSE 3000
+ENV HOSTNAME=0.0.0.0
+CMD ["npm", "run", "start"]

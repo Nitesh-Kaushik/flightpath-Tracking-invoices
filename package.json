@@ -1,0 +1,23 @@
+{
+  "name": "flipkart-automation-suite",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev -w @flipkart/api\" \"npm run dev -w @flipkart/web\"",
+    "dev:worker": "npm run dev -w @flipkart/api -- --worker",
+    "build": "npm run build -w @flipkart/database && npm run build -w @flipkart/automation && npm run build -w @flipkart/api && npm run build -w @flipkart/web",
+    "db:generate": "npm run generate -w @flipkart/database",
+    "db:migrate": "npm run migrate -w @flipkart/database",
+    "db:push": "npm run push -w @flipkart/database",
+    "db:seed": "npm run seed -w @flipkart/database",
+    "docs:update": "node scripts/validate-knowledge-base.js",
+    "hooks:install": "git config core.hooksPath .githooks"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

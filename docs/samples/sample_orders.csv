@@ -1,0 +1,2 @@
+product_url,quantity,repeat_count,total_price,account_emails,payment_option,super_coin,super_coin_offer,latest_delivery_date,address_full_name,address_mobile,pin_code,locality,full_address
+https://www.flipkart.com/sample-product/p/itm123,1,1,999.00,flipkart1@example.com,COD,false,false,,Demo User,9876543210,560001,Indiranagar,"123 Sample Street, Bengaluru"
