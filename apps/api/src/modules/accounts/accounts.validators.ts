@@ -1,0 +1,29 @@
+import { z } from 'zod';
+import { AccountType } from '@flipkart/database';
+import { normalizeAccountType } from '../../shared/utils/account-type';
+
+export const AccountObjectSchema = z.object({
+  email: z.string().email(),
+  domainEmail: z.string().email().optional().nullable(),
+  gmail: z.string().email().optional().nullable(),
+  mobile: z.string().optional().nullable(),
+  otpKey: z.string().optional().nullable(),
+  password: z.string().default(''),
+  accountType: z
+    .union([z.nativeEnum(AccountType), z.string()])
+    .transform((v) => (typeof v === 'string' ? normalizeAccountType(v) : v)),
+  url: z.string().url().default('https://www.flipkart.com'),
+  proxyUrl: z.string().url().optional().nullable(),
+  superCoinBalance: z.coerce.number().int().min(0).optional().nullable(),
+  manualOtp: z
+    .union([z.boolean(), z.string()])
+    .transform((v) => v === true || v === 'true' || v === 'True' || v === '1')
+    .default(false),
+});
+
+export const AccountSchema = AccountObjectSchema.refine((row) => row.manualOtp || row.password.length >= 1, {
+  message: 'password required unless manual_otp is true',
+  path: ['password'],
+});
+
+export const ImportAccountsSchema = z.array(AccountSchema);
