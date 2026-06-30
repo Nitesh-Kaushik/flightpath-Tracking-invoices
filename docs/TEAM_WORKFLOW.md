@@ -28,9 +28,9 @@ packages/automation/
   supercoin-scraper.ts                 → Ritik
   tracking-scraper.ts                  → Ritik
   invoice-parser.ts                    → Ritik
-apps/api/src/worker.ts                 → Both (Vishal: order-runs; Ritik: scraper jobs)
-apps/api/src/queues/supercoin-queue.ts → Ritik
-apps/api/src/routes/                   → Ritik (primary)
+apps/api/src/jobs/worker.ts            → Both (Vishal: order-runs; Ritik: scraper jobs)
+apps/api/src/jobs/queues/supercoin-queue.ts → Ritik
+apps/api/src/modules/<feature>/        → Ritik (primary) — one folder per API domain
 apps/web/                              → Ritik (primary)
 docs/knowledge-base/                   → Whoever changes the feature
 scripts/deploy-to-vps.ps1              → Lead only
