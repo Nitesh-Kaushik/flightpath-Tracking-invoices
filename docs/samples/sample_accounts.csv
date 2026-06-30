@@ -1,5 +1,5 @@
-email,domain_email,gmail,mobile,otp_key,password,account_type,url,proxy_url,super_coin_balance,manual_otp
-flipkart1@example.com,,,+919876543210,,12345,gmail,,,150,
-flipkart2@example.com,,maingmail@example.com,,,12345,gmail_redirect,,,,
-user@example.com,,,,,admin123,domain_main,https://example.com,http://proxy.example:8080,,
-manual.only@example.com,,,,,,,,,,true
+email,domain_email,gmail,mobile,otp_key,password,account_type,url,proxy_url,manual_otp
+flipkart1@example.com,,,+919876543210,,YourPassword123,gmail,https://www.flipkart.com,,false
+flipkart2@example.com,,backup@gmail.com,,,YourPassword123,gmail_redirect,https://www.flipkart.com,,false
+user@example.com,,,,,admin123,domain_main,https://www.flipkart.com,http://proxy.example:8080,false
+manual.only@example.com,,,,,,,https://www.flipkart.com,,true

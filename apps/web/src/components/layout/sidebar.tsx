@@ -17,6 +17,7 @@ import {
   Smartphone,
   Settings,
   Package,
+  Coins,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '@/context/auth-context';
@@ -39,7 +40,8 @@ export function Sidebar() {
 
   const workspaceItems = filterChildren([
     { href: '/workspace/accounts', label: 'Flipkart Accounts', icon: ShoppingBag, perm: 'flipkartAccounts' },
-    { href: '/workspace/coupons', label: 'Coupons & SuperCoins', icon: Ticket, perm: 'couponsSuperCoins' },
+    { href: '/workspace/coupons', label: 'Coupons', icon: Ticket, perm: 'couponsSuperCoins' },
+    { href: '/workspace/supercoins', label: 'SuperCoins & Wallet balance', icon: Coins, perm: 'flipkartAccounts' },
     { href: '/workspace/checkout', label: 'Checkout', icon: Zap, perm: 'checkout' },
     { href: '/workspace/processing', label: 'Processing Orders', icon: ListOrdered, perm: 'processingOrders' },
     { href: '/workspace/tracking', label: 'Tracking', icon: MapPin, perm: 'tracking' },

@@ -88,14 +88,19 @@ export async function startWorker(): Promise<void> {
       if (!account) throw new Error(`Account ${job.data.accountId} not found`);
 
       const scraper = new FlipkartSuperCoinScraper();
-      const balance = await scraper.fetchBalance(account);
+      const balances = await scraper.fetchBalances(account);
 
       await prisma.account.update({
         where: { id: account.id },
-        data: { superCoinBalance: balance, superCoinUpdatedAt: new Date() },
+        data: {
+          superCoinBalance: balances.superCoinBalance,
+          superCoinUpdatedAt: new Date(),
+          walletBalance: balances.walletBalance,
+          walletUpdatedAt: new Date(),
+        },
       });
 
-      return { accountId: account.id, balance };
+      return { accountId: account.id, ...balances };
     },
     { connection, concurrency: 1 },
   );

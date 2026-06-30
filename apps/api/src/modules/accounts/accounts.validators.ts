@@ -14,7 +14,6 @@ export const AccountObjectSchema = z.object({
     .transform((v) => (typeof v === 'string' ? normalizeAccountType(v) : v)),
   url: z.string().url().default('https://www.flipkart.com'),
   proxyUrl: z.string().url().optional().nullable(),
-  superCoinBalance: z.coerce.number().int().min(0).optional().nullable(),
   manualOtp: z
     .union([z.boolean(), z.string()])
     .transform((v) => v === true || v === 'true' || v === 'True' || v === '1')
@@ -27,3 +26,11 @@ export const AccountSchema = AccountObjectSchema.refine((row) => row.manualOtp |
 });
 
 export const ImportAccountsSchema = z.array(AccountSchema);
+
+export const LoginAccountsSchema = z.object({
+  accountIds: z.array(z.string().min(1)).min(1).max(30),
+});
+
+export const RefreshBalancesSchema = z.object({
+  accountIds: z.array(z.string().min(1)).max(30).optional(),
+});

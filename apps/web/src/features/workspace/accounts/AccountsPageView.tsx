@@ -1,0 +1,86 @@
+'use client';
+
+import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ACCOUNTS_PAGE_SIZE } from './types';
+import { useAccountsPage } from './use-accounts-page';
+import { AccountsToolbar } from './AccountsToolbar';
+import { AccountsTable } from './AccountsTable';
+import { AccountCreateModal } from './AccountCreateModal';
+
+export function AccountsPageView() {
+  const s = useAccountsPage();
+
+  return (
+    <div className="space-y-4">
+      <header className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h2 className="text-2xl font-semibold">Flipkart Accounts</h2>
+          <p className="text-gray-500 text-sm mt-1">
+            Manage login identities, import CSV, and launch Flipkart sessions (max {ACCOUNTS_PAGE_SIZE} per page)
+          </p>
+        </div>
+        <button type="button" onClick={() => s.setShowModal(true)}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-500">
+          <Plus size={14} />
+          New Account
+        </button>
+      </header>
+
+      {s.error && (
+        <div className="text-sm text-red-400 border border-red-900/50 bg-red-950/30 rounded-lg px-3 py-2">
+          {s.error}
+        </div>
+      )}
+
+      <AccountsToolbar
+        fileRef={s.fileRef}
+        bulkLogging={s.bulkLogging}
+        pageIds={s.pageIds}
+        selectedOnPageCount={s.selectedOnPageCount}
+        onDownloadTemplate={s.downloadTemplate}
+        onFileChange={s.handleFile}
+        onSyncOtpKeys={s.syncOtpKeys}
+        onLoginAll={s.loginAllOnPage}
+        onLoginSelected={s.loginSelected}
+      />
+
+      <AccountsTable
+        loading={s.loading}
+        pageRows={s.pageRows}
+        selected={s.selected}
+        allPageSelected={s.allPageSelected}
+        loggingIn={s.loggingIn}
+        bulkLogging={s.bulkLogging}
+        onToggleSelect={s.toggleSelect}
+        onToggleSelectPage={s.toggleSelectPage}
+        onLogin={(id) => s.runLogin([id], 'Login')}
+        onDelete={s.handleDelete}
+      />
+
+      <div className="flex items-center justify-between text-sm text-gray-400">
+        <span>
+          Page {s.page + 1} of {s.totalPages} · {s.rows.length} account{s.rows.length === 1 ? '' : 's'}
+        </span>
+        <div className="flex gap-2">
+          <button type="button" disabled={s.page === 0} onClick={() => s.setPage((p) => p - 1)}
+            className="flex items-center gap-1 px-2 py-1 border border-[var(--border)] rounded disabled:opacity-40">
+            <ChevronLeft size={14} /> Prev
+          </button>
+          <button type="button" disabled={s.page >= s.totalPages - 1} onClick={() => s.setPage((p) => p + 1)}
+            className="flex items-center gap-1 px-2 py-1 border border-[var(--border)] rounded disabled:opacity-40">
+            Next <ChevronRight size={14} />
+          </button>
+        </div>
+      </div>
+
+      {s.showModal && (
+        <AccountCreateModal
+          form={s.form}
+          onChange={s.setForm}
+          onSubmit={s.handleCreate}
+          onClose={() => s.setShowModal(false)}
+        />
+      )}
+    </div>
+  );
+}

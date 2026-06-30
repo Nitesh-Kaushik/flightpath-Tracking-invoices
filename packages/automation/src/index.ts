@@ -5,9 +5,16 @@ export { encrypt, decrypt, decryptCard, decryptGiftCard } from './crypto';
 export { parseInvoicePdf, invoicesToExcel } from './invoice-parser';
 export type { ParsedInvoice } from './invoice-parser';
 export { FlipkartTrackingScraper } from './tracking-scraper';
-export { FlipkartSuperCoinScraper } from './supercoin-scraper';
+export {
+  FlipkartAccountBalanceScraper,
+  FlipkartSuperCoinScraper,
+} from './account-balance-scraper';
+export type { AccountBalances } from './account-balance-scraper';
 export {
   encryptAccountPassword,
   decryptAccountPassword,
   isAccountPasswordEncrypted,
 } from './crypto';
+export { withRetry } from './retry';
+export { loginFlipkartAccount, loginFlipkartAccounts } from './flipkart-account-login';
+export type { AccountLoginResult } from './flipkart-account-login';

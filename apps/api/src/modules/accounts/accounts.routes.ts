@@ -5,6 +5,10 @@ import * as accountsController from './accounts.controller';
 export const accountsRoutes = Router();
 accountsRoutes.use(requireAuth);
 
+accountsRoutes.get('/import-template', requirePermission('flipkartAccounts'), accountsController.getImportTemplate);
+accountsRoutes.get('/balances', requirePermission('flipkartAccounts'), accountsController.listBalances);
+accountsRoutes.post('/refresh-balances', requirePermission('flipkartAccounts'), accountsController.refreshBalances);
+accountsRoutes.post('/login', requirePermission('flipkartAccounts'), accountsController.login);
 accountsRoutes.get('/', requirePermission('flipkartAccounts'), accountsController.list);
 accountsRoutes.get('/export', requirePermission('flipkartAccounts'), accountsController.exportAccounts);
 accountsRoutes.post('/', requirePermission('flipkartAccounts'), accountsController.create);

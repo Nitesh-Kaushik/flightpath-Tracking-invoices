@@ -32,6 +32,25 @@ export const importAccounts = asyncHandler(async (req: Request, res: Response) =
   res.status(result.status).json(result.body);
 });
 
+export const getImportTemplate = asyncHandler(async (_req: Request, res: Response) => {
+  accountsService.getImportTemplate(res);
+});
+
+export const login = asyncHandler(async (req: Request, res: Response) => {
+  const result = await accountsService.loginAccounts(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});
+
+export const listBalances = asyncHandler(async (req: Request, res: Response) => {
+  const body = await accountsService.listAccountBalances(req.user!);
+  res.json(body);
+});
+
+export const refreshBalances = asyncHandler(async (req: Request, res: Response) => {
+  const result = await accountsService.refreshAccountBalances(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});
+
 export const syncOtpKeys = asyncHandler(async (req: Request, res: Response) => {
   const result = await accountsService.syncOtpKeys(req.user!);
   res.status(result.status).json(result.body);
