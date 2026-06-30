@@ -23,9 +23,6 @@ if /i "%BRANCH%"=="main" (
   echo.
   set /p TASKBRANCH=Enter new branch name ^(example: feature/accounts-tab^): 
   if "!TASKBRANCH!"=="" (echo Cancelled. && pause && exit /b 1)
-    pause
-    exit /b 1
-  )
   git checkout -b !TASKBRANCH!
   if errorlevel 1 (echo [ERROR] Could not create branch. && pause && exit /b 1)
   for /f "delims=" %%b in ('git rev-parse --abbrev-ref HEAD') do set "BRANCH=%%b"

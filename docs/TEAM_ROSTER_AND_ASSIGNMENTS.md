@@ -78,10 +78,10 @@ npm run dev -w @flipkart/api -- --worker
 
 | # | Task | Branch suggestion | Key files |
 |---|------|-------------------|-----------|
-| **R0** | **Flipkart Accounts tab working** — edit modal, status, import feedback, error handling | `feature/accounts-tab-crud` | `workspace/accounts/page.tsx`, `routes/accounts.ts` |
+| **R0** | **Flipkart Accounts tab working** — edit modal, status, import feedback, error handling | `feature/accounts-tab-crud` | `apps/web/src/app/workspace/accounts/page.tsx`, `apps/api/src/modules/accounts/` |
 | V1 | **SuperCoin scraper hardening** | `feature/supercoin-worker-hardening` | `supercoin-scraper.ts`, `worker.ts` |
 | V2 | **`tracking-sync` queue** | `feature/tracking-sync-worker` | `tracking-scraper.ts`, `tracking-queue.ts` |
-| R3 | **Coupons SuperCoin UX** | `feature/supercoin-fetch-ux` | coupons page + `coupons.ts` |
+| R3 | **Coupons SuperCoin UX** | `feature/supercoin-fetch-ux` | coupons page + `apps/api/src/modules/coupons/` |
 
 **Start with R0 (#4)** before scraper work. Member tenant assignment is backlog (after accounts tab is stable).
 

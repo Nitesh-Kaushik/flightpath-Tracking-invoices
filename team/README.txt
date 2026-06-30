@@ -1,7 +1,15 @@
 FLIPKART SUITE - TEAM WINDOWS SCRIPTS
 =====================================
 
-Send this folder to Ritik and Vishal (or they clone the repo).
+ONE REPO ONLY (source of truth):
+  https://github.com/FlightPath-Infogain/flipkart-automation-suite
+
+Do NOT use old folders under Programs\_discontinued\ or legacy
+secondary\ scripts — those are retired.
+
+API code lives in modules (example for Ritik Issue #4):
+  apps/api/src/modules/accounts/
+  apps/web/src/app/workspace/accounts/page.tsx
 
 FIRST TIME (once per PC):
   1. Install: Git, Node 20 LTS, Docker Desktop (start Docker first)
