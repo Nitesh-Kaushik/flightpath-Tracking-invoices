@@ -17,5 +17,7 @@ jobs:
           cache: 'npm'
       - run: npm ci
       - run: npx prisma validate --schema=packages/database/prisma/schema.prisma
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/flipkart_suite
       - run: npm run build
       - run: npm run docs:update
