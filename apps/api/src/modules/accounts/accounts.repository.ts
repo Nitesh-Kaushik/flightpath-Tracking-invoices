@@ -36,6 +36,21 @@ export async function findAccountByEmailScoped(email: string, where: object) {
   });
 }
 
+export async function findAccountsByIds(ids: string[], where: object) {
+  return prisma.account.findMany({
+    where: { id: { in: ids }, ...where },
+  });
+}
+
+/** Accounts with a saved Flipkart session from Accounts-tab login */
+export async function findLoggedInAccounts(where: object) {
+  const accounts = await prisma.account.findMany({
+    where,
+    orderBy: { email: 'asc' },
+  });
+  return accounts.filter((a) => a.storageState != null);
+}
+
 export async function upsertAccount(email: string, create: object, update: object) {
   return prisma.account.upsert({
     where: { email },

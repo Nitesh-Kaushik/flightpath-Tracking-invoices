@@ -1,11 +1,15 @@
 import type { Response } from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import { loginFlipkartAccounts } from '@flipkart/automation';
 import type { AuthUser } from '../../shared/auth/jwt';
 import { encryptAccountPassword } from '@flipkart/automation';
 import { sendExcel } from '../../shared/utils/export';
 import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
 import { assertOwnsRecord } from '../../shared/services/ownership';
 import { isOtpPlatformConfigured, otpPlatformFetch } from '../../shared/services/otp-platform';
-import { AccountObjectSchema, AccountSchema, ImportAccountsSchema } from './accounts.validators';
+import { enqueueSupercoinRefresh } from '../../jobs/queues/supercoin-queue';
+import { AccountObjectSchema, AccountSchema, ImportAccountsSchema, LoginAccountsSchema, RefreshBalancesSchema } from './accounts.validators';
 import * as accountsRepo from './accounts.repository';
 
 function stripSecrets<T extends { password?: string; passwordEnc?: string | null }>(row: T) {
@@ -38,7 +42,6 @@ export async function exportAccounts(user: AuthUser, res: Response) {
       account_type: a.accountType,
       url: a.url,
       proxy_url: a.proxyUrl,
-      super_coin_balance: a.superCoinBalance ?? 0,
       manual_otp: a.manualOtp,
       status: a.status,
       last_login: a.lastLoginAt?.toISOString(),
@@ -80,11 +83,8 @@ export async function importAccounts(user: AuthUser, body: unknown) {
     const existing = await accountsRepo.findAccountByEmail(row.email);
     if (existing && scope.ownerId && existing.ownerId !== scope.ownerId) continue;
 
-    const { superCoinBalance, password, ...rest } = row;
-    const data = {
-      ...withEncryptedPassword({ ...rest, password: password ?? '' }),
-      ...(superCoinBalance != null ? { superCoinBalance, superCoinUpdatedAt: new Date() } : {}),
-    };
+    const { password, ...rest } = row;
+    const data = withEncryptedPassword({ ...rest, password: password ?? '' });
 
     await accountsRepo.upsertAccount(row.email, { ...data, ownerId }, data);
     imported++;
@@ -111,4 +111,98 @@ export async function syncOtpKeys(user: AuthUser) {
     updated++;
   }
   return { status: 200 as const, body: { updated, total: data.users?.length ?? 0 } };
+}
+
+const IMPORT_TEMPLATE_CSV = `email,domain_email,gmail,mobile,otp_key,password,account_type,url,proxy_url,manual_otp
+flipkart1@example.com,,,+919876543210,,YourPassword123,gmail,https://www.flipkart.com,,false
+flipkart2@example.com,,backup@gmail.com,,,YourPassword123,gmail_redirect,https://www.flipkart.com,,false
+`;
+
+export function getImportTemplate(res: Response) {
+  res.setHeader('Content-Type', 'text/csv');
+  res.setHeader('Content-Disposition', 'attachment; filename="flipkart-accounts-template.csv"');
+  const samplePath = path.resolve(__dirname, '../../../../../docs/samples/sample_accounts.csv');
+  if (fs.existsSync(samplePath)) {
+    res.send(fs.readFileSync(samplePath, 'utf8'));
+    return;
+  }
+  res.send(IMPORT_TEMPLATE_CSV);
+}
+
+export async function loginAccounts(user: AuthUser, body: unknown) {
+  try {
+    const { accountIds } = LoginAccountsSchema.parse(body);
+    const scope = ownerScope(user);
+    const accounts = await accountsRepo.findAccountsByIds(accountIds, scope);
+
+    if (accounts.length === 0) {
+      return { status: 404 as const, body: { error: 'No matching accounts found' } };
+    }
+
+    const foundIds = new Set(accounts.map((a) => a.id));
+    const missing = accountIds.filter((id) => !foundIds.has(id));
+
+    const results = await loginFlipkartAccounts(accounts);
+    const succeeded = results.filter((r) => r.success).length;
+    const failed = results.filter((r) => !r.success).length;
+
+    return {
+      status: 200 as const,
+      body: {
+        results,
+        succeeded,
+        failed,
+        missing: missing.length ? missing : undefined,
+      },
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Login request failed';
+    return { status: 500 as const, body: { error: message } };
+  }
+}
+
+export async function listAccountBalances(user: AuthUser) {
+  const accounts = await accountsRepo.findAccounts(ownerScope(user));
+  return accounts.map((a) => {
+    const { password: _, passwordEnc: __, storageState: ___, ...safe } = a;
+    return {
+      ...safe,
+      hasSession: Boolean(a.storageState),
+    };
+  });
+}
+
+export async function refreshAccountBalances(user: AuthUser, body: unknown) {
+  const { accountIds } = RefreshBalancesSchema.parse(body ?? {});
+  const scope = ownerScope(user);
+
+  let accounts = await accountsRepo.findLoggedInAccounts(scope);
+  if (accountIds?.length) {
+    const idSet = new Set(accountIds);
+    accounts = accounts.filter((a) => idSet.has(a.id));
+  }
+
+  if (!accounts.length) {
+    return {
+      status: 200 as const,
+      body: {
+        queued: 0,
+        message: 'No logged-in accounts found. Log in via Flipkart Accounts tab first.',
+      },
+    };
+  }
+
+  const batch = accounts.slice(0, 30);
+  await enqueueSupercoinRefresh(
+    batch.map((a) => a.id),
+    user.sub,
+  );
+
+  return {
+    status: 200 as const,
+    body: {
+      queued: batch.length,
+      message: `Queued balance refresh for ${batch.length} logged-in account(s). SuperCoins & wallet update when the worker completes.`,
+    },
+  };
 }

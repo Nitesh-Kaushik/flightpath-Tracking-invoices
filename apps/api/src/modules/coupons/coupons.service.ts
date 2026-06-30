@@ -1,11 +1,10 @@
 import type { AuthUser } from '../../shared/auth/jwt';
 import { sendExcel } from '../../shared/utils/export';
 import { ownerScope, isElevated } from '../../shared/services/rbac';
-import { enqueueSupercoinRefresh } from '../../jobs/queues/supercoin-queue';
 import { CouponSchema, ImportCouponsSchema } from './coupons.validators';
 import * as couponsRepo from './coupons.repository';
 
-const accountInclude = { account: { select: { email: true, superCoinBalance: true, superCoinUpdatedAt: true } } };
+const accountInclude = { account: { select: { email: true } } };
 
 function accountFilter(user: AuthUser) {
   const scope = ownerScope(user);
@@ -39,7 +38,6 @@ export async function exportCoupons(user: AuthUser, res: import('express').Respo
     coupons.map((c) => ({
       coupon: c.coupon,
       account: c.account.email,
-      super_coins: c.account.superCoinBalance ?? 0,
     })),
     'coupons-export.xlsx',
   );
@@ -78,29 +76,10 @@ export async function importCoupons(user: AuthUser, body: unknown) {
 }
 
 export async function refreshSupercoins(user: AuthUser) {
-  const scope = ownerScope(user);
-  const accounts = await couponsRepo.findAccountsWithActiveCoupons(scope);
-
-  if (!accounts.length) {
-    return {
-      status: 200 as const,
-      body: {
-        queued: 0,
-        message: 'No accounts with active coupons found in your scope.',
-      },
-    };
-  }
-
-  await enqueueSupercoinRefresh(
-    accounts.map((a) => a.id),
-    user.sub,
-  );
-
   return {
-    status: 200 as const,
+    status: 410 as const,
     body: {
-      queued: accounts.length,
-      message: `Queued SuperCoin refresh for ${accounts.length} account(s). Balances update when the worker completes.`,
+      error: 'Moved to Flipkart Accounts → SuperCoins & Wallet balance. Use POST /api/accounts/refresh-balances.',
     },
   };
 }
