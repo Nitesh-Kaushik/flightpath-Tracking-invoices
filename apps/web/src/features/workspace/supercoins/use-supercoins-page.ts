@@ -1,5 +1,6 @@
 'use client';
 
+/** Hook: load balances and POST refresh-balances for logged-in accounts on current page. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetchWithRetry } from '@/lib/retry-fetch';
 import { SUPERCOINS_PAGE_SIZE, type AccountBalance } from './types';

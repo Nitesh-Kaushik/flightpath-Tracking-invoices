@@ -1,5 +1,6 @@
 'use client';
 
+/** Coupons tab — import/export promo codes mapped to account email. Route: /workspace/coupons */
 import { useEffect, useState, useCallback } from 'react';
 import { apiFetchWithRetry } from '@/lib/retry-fetch';
 import { CrudTable } from '@/components/crud/crud-table';

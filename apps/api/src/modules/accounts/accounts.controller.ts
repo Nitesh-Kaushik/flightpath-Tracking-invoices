@@ -3,6 +3,7 @@ import { asyncHandler } from '../../shared/middleware/async-handler';
 import { paramId } from '../../shared/utils/params';
 import * as accountsService from './accounts.service';
 
+/** Thin HTTP layer — delegates to accounts.service.ts */
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const body = await accountsService.listAccounts(req.user!);
   res.json(body);

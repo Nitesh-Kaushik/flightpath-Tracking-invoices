@@ -1,5 +1,6 @@
 'use client';
 
+/** Table columns: email, session status, SuperCoins, wallet ₹, timestamps. */
 import type { AccountBalance } from './types';
 
 interface Props {

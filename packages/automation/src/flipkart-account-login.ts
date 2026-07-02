@@ -1,3 +1,12 @@
+/**
+ * Flipkart account login automation (Playwright).
+ *
+ * Used by POST /api/accounts/login from the Flipkart Accounts tab.
+ * - One isolated Chrome profile per account (parallel multi-session safe)
+ * - OTP via sms-otp-forwarder / APK webhook (otpSessionManager)
+ * - Persists Playwright storageState on Account for balance scraper + checkout
+ * - Retries each account up to MAX_LOGIN_ATTEMPTS (3); batch capped at MAX_BATCH_SIZE (30)
+ */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -10,7 +19,9 @@ import { otpSessionManager } from './otp-session-manager';
 
 chromium.use(StealthPlugin());
 
+/** Per-account retry limit (matches team requirement: 2–3 attempts, not more). */
 const MAX_LOGIN_ATTEMPTS = 3;
+/** UI pagination and API LoginAccountsSchema both enforce 30 per batch. */
 const MAX_BATCH_SIZE = 30;
 
 const CAPTCHA_SELECTORS = [

@@ -87,6 +87,7 @@ export async function startWorker(): Promise<void> {
       const account = await prisma.account.findUnique({ where: { id: job.data.accountId } });
       if (!account) throw new Error(`Account ${job.data.accountId} not found`);
 
+      // Uses saved storageState from Accounts-tab login; updates superCoin + wallet columns
       const scraper = new FlipkartSuperCoinScraper();
       const balances = await scraper.fetchBalances(account);
 

@@ -1,5 +1,6 @@
 'use client';
 
+/** Paginated account table with row checkbox, per-row Login, and delete. */
 import { Trash2 } from 'lucide-react';
 import type { Account } from './types';
 

@@ -1,5 +1,9 @@
 'use client';
 
+/**
+ * Flipkart Accounts tab state and actions (load, import, login batch, CRUD).
+ * Keeps page.tsx thin — UI layout lives in AccountsPageView.tsx.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
 import { downloadExport } from '@/lib/api';
@@ -154,6 +158,7 @@ export function useAccountsPage() {
       setError('Select at least one account to log in');
       return;
     }
+    // Matches API LoginAccountsSchema.max(30) and automation MAX_BATCH_SIZE
     if (accountIds.length > ACCOUNTS_PAGE_SIZE) {
       setError(`Maximum ${ACCOUNTS_PAGE_SIZE} accounts per login batch`);
       return;

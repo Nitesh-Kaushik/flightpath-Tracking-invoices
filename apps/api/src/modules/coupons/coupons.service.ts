@@ -76,6 +76,7 @@ export async function importCoupons(user: AuthUser, body: unknown) {
 }
 
 export async function refreshSupercoins(user: AuthUser) {
+  // Legacy endpoint from old combined Coupons & SuperCoins tab — use /api/accounts/refresh-balances
   return {
     status: 410 as const,
     body: {

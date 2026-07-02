@@ -1,3 +1,4 @@
+/** Flipkart Accounts tab — shared types and constants. Edit UI in sibling components + use-accounts-page.ts. */
 export const ACCOUNTS_PAGE_SIZE = 30;
 
 export interface Account {

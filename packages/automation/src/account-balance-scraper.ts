@@ -1,3 +1,10 @@
+/**
+ * SuperCoin + Flipkart wallet balance scraper.
+ *
+ * Requires Account.storageState from Accounts-tab login — does not scrape without a session.
+ * Queued via POST /api/accounts/refresh-balances → BullMQ supercoin-refresh worker.
+ * FlipkartSuperCoinScraper alias kept for backward compatibility with worker.ts.
+ */
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';

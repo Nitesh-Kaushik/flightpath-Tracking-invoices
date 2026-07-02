@@ -1,5 +1,6 @@
 'use client';
 
+/** SuperCoins & Wallet balance tab — read-only balances + refresh queue. Route: /workspace/supercoins */
 import { SupercoinsTable } from './SupercoinsTable';
 import { useSupercoinsPage } from './use-supercoins-page';
 
