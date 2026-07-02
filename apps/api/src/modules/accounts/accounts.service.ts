@@ -1,3 +1,10 @@
+/**
+ * Accounts module — business logic for Flipkart Accounts tab + SuperCoins & Wallet tab.
+ *
+ * Login: launches Playwright batch login (max 30 ids).
+ * Balances: lists accounts with hasSession flag; refresh queues worker jobs for logged-in rows only.
+ * SuperCoin/wallet values are NOT edited here — scraped by account-balance-scraper in worker.
+ */
 import type { Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -161,6 +168,7 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
   }
 }
 
+/** For SuperCoins & Wallet balance tab — exposes hasSession without returning storageState JSON. */
 export async function listAccountBalances(user: AuthUser) {
   const accounts = await accountsRepo.findAccounts(ownerScope(user));
   return accounts.map((a) => {
@@ -172,6 +180,7 @@ export async function listAccountBalances(user: AuthUser) {
   });
 }
 
+/** Enqueue balance scrape for logged-in accounts only (optional accountIds filter, max 30). */
 export async function refreshAccountBalances(user: AuthUser, body: unknown) {
   const { accountIds } = RefreshBalancesSchema.parse(body ?? {});
   const scope = ownerScope(user);

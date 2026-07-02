@@ -1,5 +1,6 @@
 'use client';
 
+/** Flipkart Accounts tab — composes hook + toolbar + table + create modal. Route: /workspace/accounts */
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ACCOUNTS_PAGE_SIZE } from './types';
 import { useAccountsPage } from './use-accounts-page';

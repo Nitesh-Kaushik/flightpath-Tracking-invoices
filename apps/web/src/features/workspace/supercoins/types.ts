@@ -1,3 +1,4 @@
+/** SuperCoins & Wallet balance tab — data from GET /api/accounts/balances. */
 export const SUPERCOINS_PAGE_SIZE = 30;
 
 export interface AccountBalance {

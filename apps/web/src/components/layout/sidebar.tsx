@@ -41,6 +41,7 @@ export function Sidebar() {
   const workspaceItems = filterChildren([
     { href: '/workspace/accounts', label: 'Flipkart Accounts', icon: ShoppingBag, perm: 'flipkartAccounts' },
     { href: '/workspace/coupons', label: 'Coupons', icon: Ticket, perm: 'couponsSuperCoins' },
+    // Balances scraped from Accounts-tab login sessions (see accounts/refresh-balances)
     { href: '/workspace/supercoins', label: 'SuperCoins & Wallet balance', icon: Coins, perm: 'flipkartAccounts' },
     { href: '/workspace/checkout', label: 'Checkout', icon: Zap, perm: 'checkout' },
     { href: '/workspace/processing', label: 'Processing Orders', icon: ListOrdered, perm: 'processingOrders' },

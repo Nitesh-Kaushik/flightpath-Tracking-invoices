@@ -1,5 +1,6 @@
 'use client';
 
+/** Modal form for creating a single Flipkart account from the Accounts tab. */
 import type { AccountFormState } from './types';
 
 interface Props {

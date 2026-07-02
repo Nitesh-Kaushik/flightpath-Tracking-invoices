@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AccountType } from '@flipkart/database';
 import { normalizeAccountType } from '../../shared/utils/account-type';
 
+/** Shared field shape for create, update, and CSV import rows. */
 export const AccountObjectSchema = z.object({
   email: z.string().email(),
   domainEmail: z.string().email().optional().nullable(),
@@ -27,10 +28,12 @@ export const AccountSchema = AccountObjectSchema.refine((row) => row.manualOtp |
 
 export const ImportAccountsSchema = z.array(AccountSchema);
 
+/** POST /api/accounts/login — Login All / Login Selected / single row (max 30). */
 export const LoginAccountsSchema = z.object({
   accountIds: z.array(z.string().min(1)).min(1).max(30),
 });
 
+/** POST /api/accounts/refresh-balances — optional subset; server still caps at 30. */
 export const RefreshBalancesSchema = z.object({
   accountIds: z.array(z.string().min(1)).max(30).optional(),
 });

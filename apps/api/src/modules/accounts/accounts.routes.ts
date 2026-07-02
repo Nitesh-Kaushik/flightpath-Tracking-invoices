@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requirePermission } from '../../shared/middleware/auth';
 import * as accountsController from './accounts.controller';
 
+/** Flipkart Accounts + balance endpoints. Mounted at /api/accounts in app.ts. */
 export const accountsRoutes = Router();
 accountsRoutes.use(requireAuth);
 

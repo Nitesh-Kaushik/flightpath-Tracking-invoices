@@ -1,5 +1,6 @@
 import { prisma } from '@flipkart/database';
 
+/** Data access for accounts module — keep SQL/Prisma out of accounts.service.ts. */
 export async function findAccounts(where: object) {
   return prisma.account.findMany({
     where,
@@ -42,7 +43,7 @@ export async function findAccountsByIds(ids: string[], where: object) {
   });
 }
 
-/** Accounts with a saved Flipkart session from Accounts-tab login */
+/** Accounts with storageState set (logged in via Accounts tab). Used for balance refresh queue. */
 export async function findLoggedInAccounts(where: object) {
   const accounts = await prisma.account.findMany({
     where,

@@ -1,7 +1,10 @@
 'use client';
 
+/**
+ * Retries failed API calls from workspace tabs (accounts, coupons, supercoins).
+ * Retries network errors, 5xx, and 429 only — not 4xx validation/auth failures.
+ */
 import { apiFetch, ApiError } from './api';
-
 /** Call apiFetch with up to 3 attempts on transient failures. */
 export async function apiFetchWithRetry<T = unknown>(
   path: string,

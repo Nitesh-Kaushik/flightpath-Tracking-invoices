@@ -1,4 +1,7 @@
-/** Retry an async operation up to `maxAttempts` times (default 3). */
+/**
+ * Shared retry helper for Playwright automation (login, balance scrape).
+ * Default 3 attempts with linear backoff — same cap as UI apiFetchWithRetry.
+ */
 export async function withRetry<T>(
   fn: () => Promise<T>,
   options: { maxAttempts?: number; delayMs?: number; label?: string } = {},

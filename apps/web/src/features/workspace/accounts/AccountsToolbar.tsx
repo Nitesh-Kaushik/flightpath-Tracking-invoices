@@ -1,5 +1,6 @@
 'use client';
 
+/** Top toolbar: CSV template/import, export, OTP sync, Login All / Login Selected. */
 import { Upload, Download, LogIn, FileDown } from 'lucide-react';
 import { downloadExport } from '@/lib/api';
 import type { RefObject } from 'react';
