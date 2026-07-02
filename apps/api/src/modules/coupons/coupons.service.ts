@@ -75,8 +75,11 @@ export async function importCoupons(user: AuthUser, body: unknown) {
   return { status: 200 as const, body: { imported } };
 }
 
+/**
+ * DEPRECATED — old Coupons & SuperCoins combined tab used POST /api/coupons/refresh-supercoins.
+ * SuperCoins moved to: Flipkart Accounts login → SuperCoins tab → POST /api/accounts/refresh-balances
+ */
 export async function refreshSupercoins(user: AuthUser) {
-  // Legacy endpoint from old combined Coupons & SuperCoins tab — use /api/accounts/refresh-balances
   return {
     status: 410 as const,
     body: {

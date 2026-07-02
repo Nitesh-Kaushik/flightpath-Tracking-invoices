@@ -1,6 +1,22 @@
 'use client';
 
-/** Modal form for creating a single Flipkart account from the Accounts tab. */
+/**
+ * =============================================================================
+ * FILE: AccountCreateModal.tsx
+ * TAB:  Flipkart Accounts
+ *
+ * WHAT: Popup form for adding ONE account manually (alternative to CSV import).
+ *       Submits to POST /api/accounts via use-accounts-page.handleCreate.
+ *
+ * FIELDS:
+ *   email, password (required)
+ *   domainEmail, gmail, url, proxyUrl, mobile, otpKey (optional)
+ *   accountType: Gmail | Gmail Redirect | Domain Main
+ *   manualOtp: if checked, Playwright waits for human OTP instead of APK
+ *
+ * TEAM: To add a field, update types.ts AccountFormState + API AccountSchema + this form.
+ * =============================================================================
+ */
 import type { AccountFormState } from './types';
 
 interface Props {
@@ -31,7 +47,7 @@ export function AccountCreateModal({ form, onChange, onSubmit, onClose }: Props)
         </select>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.manualOtp} onChange={(e) => onChange({ ...form, manualOtp: e.target.checked })} />
-          Manual OTP (skip APK)
+          Manual OTP (skip APK — you type OTP in the browser window)
         </label>
         <div className="flex gap-2 pt-2">
           <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Create</button>

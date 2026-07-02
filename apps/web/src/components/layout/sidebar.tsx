@@ -38,10 +38,20 @@ export function Sidebar() {
     { href: '/management/invoices', label: 'Invoices', icon: FileText, perm: 'invoices' },
   ]);
 
+  /**
+   * Workspace sidebar links — order matters for team UX.
+   * Accounts → Coupons → SuperCoins is the daily workflow.
+   *
+   * | Label                      | Feature folder              | API module              |
+   * | Flipkart Accounts          | features/workspace/accounts | modules/accounts        |
+   * | Coupons                    | features/workspace/coupons  | modules/coupons         |
+   * | SuperCoins & Wallet balance| features/workspace/supercoins | modules/accounts (balances) |
+   *
+   * Full guide: apps/web/src/features/workspace/TEAM_GUIDE.md
+   */
   const workspaceItems = filterChildren([
     { href: '/workspace/accounts', label: 'Flipkart Accounts', icon: ShoppingBag, perm: 'flipkartAccounts' },
     { href: '/workspace/coupons', label: 'Coupons', icon: Ticket, perm: 'couponsSuperCoins' },
-    // Balances scraped from Accounts-tab login sessions (see accounts/refresh-balances)
     { href: '/workspace/supercoins', label: 'SuperCoins & Wallet balance', icon: Coins, perm: 'flipkartAccounts' },
     { href: '/workspace/checkout', label: 'Checkout', icon: Zap, perm: 'checkout' },
     { href: '/workspace/processing', label: 'Processing Orders', icon: ListOrdered, perm: 'processingOrders' },

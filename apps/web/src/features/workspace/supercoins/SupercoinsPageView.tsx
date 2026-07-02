@@ -1,6 +1,16 @@
 'use client';
 
-/** SuperCoins & Wallet balance tab — read-only balances + refresh queue. Route: /workspace/supercoins */
+/**
+ * =============================================================================
+ * FILE: SupercoinsPageView.tsx
+ * TAB:  SuperCoins & Wallet balance  |  Route: /workspace/supercoins
+ *
+ * WHAT: Read-only balance view + "Refresh balances" for current page.
+ *       Backend: apps/api/src/modules/accounts/ (listBalances, refreshAccountBalances)
+ *
+ * TEAM: See TEAM_GUIDE.md section 3 — login on Accounts tab BEFORE refreshing here.
+ * =============================================================================
+ */
 import { SupercoinsTable } from './SupercoinsTable';
 import { useSupercoinsPage } from './use-supercoins-page';
 

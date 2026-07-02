@@ -81,13 +81,21 @@ export async function startWorker(): Promise<void> {
 
   console.log(`Order worker started with concurrency=${concurrency}`);
 
+  /**
+   * SuperCoins & Wallet balance worker.
+   *
+   * Triggered by POST /api/accounts/refresh-balances → supercoin-queue.ts
+   * Requires: Redis + API started with --worker flag
+   *
+   * Uses FlipkartAccountBalanceScraper (alias FlipkartSuperCoinScraper) which
+   * reads Account.storageState from Accounts-tab login — cannot scrape without it.
+   */
   const supercoinWorker = new Worker(
     'supercoin-refresh',
     async (job: Job<{ accountId: string }>) => {
       const account = await prisma.account.findUnique({ where: { id: job.data.accountId } });
       if (!account) throw new Error(`Account ${job.data.accountId} not found`);
 
-      // Uses saved storageState from Accounts-tab login; updates superCoin + wallet columns
       const scraper = new FlipkartSuperCoinScraper();
       const balances = await scraper.fetchBalances(account);
 

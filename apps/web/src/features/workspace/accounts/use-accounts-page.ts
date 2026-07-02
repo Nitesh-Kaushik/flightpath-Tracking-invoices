@@ -1,8 +1,33 @@
 'use client';
 
 /**
- * Flipkart Accounts tab state and actions (load, import, login batch, CRUD).
- * Keeps page.tsx thin — UI layout lives in AccountsPageView.tsx.
+ * =============================================================================
+ * FILE: use-accounts-page.ts
+ * TAB:  Flipkart Accounts
+ * OWNER: Ritik (primary)
+ *
+ * WHAT: React hook — ALL state and API calls for the Accounts tab.
+ *       AccountsPageView.tsx only renders UI; logic lives HERE.
+ *
+ * API ENDPOINTS USED:
+ *   GET  /api/accounts              → load table rows
+ *   POST /api/accounts              → create account (modal)
+ *   POST /api/accounts/import       → CSV import
+ *   POST /api/accounts/login        → Login All / Selected / row button
+ *   DELETE /api/accounts/:id        → delete row
+ *   GET  /api/accounts/import-template → CSV template download
+ *   POST /api/accounts/sync-otp-keys   → pull OTP keys from APK platform
+ *
+ * TEAM FAQ:
+ *   Q: Where do I change login behaviour?
+ *   A: UI limits here; Playwright flow in packages/automation/flipkart-account-login.ts
+ *
+ *   Q: Why max 30 accounts per login?
+ *   A: ACCOUNTS_PAGE_SIZE + API LoginAccountsSchema + automation MAX_BATCH_SIZE
+ *
+ *   Q: After login succeeds, where is session stored?
+ *   A: Account.storageState in Postgres (used by SuperCoins tab refresh)
+ * =============================================================================
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Papa from 'papaparse';
@@ -37,6 +62,7 @@ export function useAccountsPage() {
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedOnPageCount = pageIds.filter((id) => selected.has(id)).length;
 
+  /** Fetch all accounts on mount and after create/import/login/delete. */
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -94,6 +120,7 @@ export function useAccountsPage() {
     }
   }
 
+  /** Map CSV column names (snake_case from template) to API body fields. */
   async function handleImport(data: Record<string, unknown>[]) {
     setError(null);
     try {
@@ -153,6 +180,10 @@ export function useAccountsPage() {
     }
   }
 
+  /**
+   * Trigger Flipkart login for 1–30 account ids.
+   * Opens Chrome via Playwright on the API server — can take minutes for large batches.
+   */
   async function runLogin(accountIds: string[], label: string) {
     if (accountIds.length === 0) {
       setError('Select at least one account to log in');

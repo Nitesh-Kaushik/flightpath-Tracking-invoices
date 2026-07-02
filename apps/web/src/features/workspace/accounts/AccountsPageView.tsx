@@ -1,6 +1,23 @@
 'use client';
 
-/** Flipkart Accounts tab — composes hook + toolbar + table + create modal. Route: /workspace/accounts */
+/**
+ * =============================================================================
+ * FILE: AccountsPageView.tsx
+ * TAB:  Flipkart Accounts
+ *
+ * WHAT: Main page layout — header, toolbar, table, pagination, create modal.
+ *       Does NOT contain business logic — uses useAccountsPage() hook.
+ *
+ * STRUCTURE:
+ *   header          → title + "New Account" button
+ *   AccountsToolbar → CSV, Login All/Selected
+ *   AccountsTable   → checkboxes + per-row Login
+ *   pagination      → 30 rows per page (ACCOUNTS_PAGE_SIZE)
+ *   AccountCreateModal → shown when showModal is true
+ *
+ * TEAM: Edit styling/layout here. Edit API calls in use-accounts-page.ts.
+ * =============================================================================
+ */
 import { Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { ACCOUNTS_PAGE_SIZE } from './types';
 import { useAccountsPage } from './use-accounts-page';

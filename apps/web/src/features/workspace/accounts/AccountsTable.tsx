@@ -1,6 +1,25 @@
 'use client';
 
-/** Paginated account table with row checkbox, per-row Login, and delete. */
+/**
+ * =============================================================================
+ * FILE: AccountsTable.tsx
+ * TAB:  Flipkart Accounts
+ *
+ * WHAT: Data table for one page of accounts (max 30 rows).
+ *
+ * COLUMNS:
+ *   Checkbox     → select for "Login Selected"
+ *   Email, Domain, Gmail, Mobile, OTP Key, Type, Status, OTP Mode, Last Login
+ *   Actions      → per-row Login button + delete
+ *
+ * TEAM FAQ:
+ *   Q: Login button does nothing / spins forever?
+ *   A: Check API is running on :4000 and Chrome is installed on that machine.
+ *
+ *   Q: Add a new column?
+ *   A: Add field to types.ts Account, ensure API returns it, add <th>/<td> here.
+ * =============================================================================
+ */
 import { Trash2 } from 'lucide-react';
 import type { Account } from './types';
 
@@ -74,6 +93,7 @@ export function AccountsTable({
                 <td className="p-3 text-xs">{row.lastLoginAt ? new Date(row.lastLoginAt).toLocaleString() : '—'}</td>
                 <td className="p-3">
                   <div className="flex items-center gap-2">
+                    {/* Disabled while this row or a bulk login is in progress */}
                     <button type="button" disabled={loggingIn === row.id || bulkLogging}
                       onClick={() => onLogin(row.id)}
                       className="text-xs px-2 py-1 rounded border border-emerald-700 text-emerald-400 hover:bg-emerald-950 disabled:opacity-50">

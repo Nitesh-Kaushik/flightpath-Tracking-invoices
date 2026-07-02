@@ -1,3 +1,13 @@
+/**
+ * @flipkart/automation — Playwright bots and helpers.
+ *
+ * Accounts tab exports:
+ *   loginFlipkartAccount / loginFlipkartAccounts  → flipkart-account-login.ts
+ *   FlipkartAccountBalanceScraper                 → account-balance-scraper.ts
+ *   withRetry                                     → retry.ts
+ *
+ * Team guide: apps/web/src/features/workspace/TEAM_GUIDE.md
+ */
 export { FlipkartCheckoutBot } from './flipkart-checkout-bot';
 export type { BotCallbacks, OrderRunContext } from './flipkart-checkout-bot';
 export { otpSessionManager, extractOtpFromSms, FLIPKART_OTP_REGEX } from './otp-session-manager';
