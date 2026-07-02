@@ -1,11 +1,20 @@
 'use client';
 
 /**
- * Retries failed API calls from workspace tabs (accounts, coupons, supercoins).
- * Retries network errors, 5xx, and 429 only — not 4xx validation/auth failures.
+ * =============================================================================
+ * FILE: retry-fetch.ts
+ * USED BY: All workspace tabs (accounts, coupons, supercoins)
+ *
+ * WHAT: Wraps apiFetch with up to 3 retries on transient failures.
+ *
+ * RETRIES ON: network error (status 0), HTTP 5xx, HTTP 429 (rate limit)
+ * DOES NOT RETRY: 4xx (bad request, auth, validation) — fix the request instead
+ *
+ * Same 3-attempt cap as packages/automation/src/retry.ts (Playwright side).
+ * =============================================================================
  */
 import { apiFetch, ApiError } from './api';
-/** Call apiFetch with up to 3 attempts on transient failures. */
+
 export async function apiFetchWithRetry<T = unknown>(
   path: string,
   options: RequestInit = {},

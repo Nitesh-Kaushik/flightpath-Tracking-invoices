@@ -1,11 +1,28 @@
 /**
- * Flipkart account login automation (Playwright).
+ * =============================================================================
+ * FILE: flipkart-account-login.ts
+ * PACKAGE: @flipkart/automation
  *
- * Used by POST /api/accounts/login from the Flipkart Accounts tab.
- * - One isolated Chrome profile per account (parallel multi-session safe)
- * - OTP via sms-otp-forwarder / APK webhook (otpSessionManager)
- * - Persists Playwright storageState on Account for balance scraper + checkout
- * - Retries each account up to MAX_LOGIN_ATTEMPTS (3); batch capped at MAX_BATCH_SIZE (30)
+ * WHAT: Playwright automation for Flipkart Accounts tab "Login" buttons.
+ * CALLED BY: accounts.service.loginAccounts() → POST /api/accounts/login
+ *
+ * HOW IT WORKS:
+ *   1. Each account gets isolated Chrome profile in %TEMP%/flipkart-login-profiles/<id>
+ *   2. Opens Flipkart, enters email/password, waits for OTP (APK or manual)
+ *   3. On success saves storageState JSON to Account row in Postgres
+ *   4. That session is reused by account-balance-scraper.ts and checkout bot
+ *
+ * LIMITS:
+ *   MAX_BATCH_SIZE = 30     (parallel logins per request)
+ *   MAX_LOGIN_ATTEMPTS = 3    (retries per account on failure)
+ *
+ * TEAM FAQ:
+ *   Q: Login opens browser but hangs?
+ *   A: Check OTP APK / manual_otp flag / captcha in Chrome window on API server.
+ *
+ *   Q: Where is Chrome path set?
+ *   A: CHROME_EXECUTABLE_PATH env or auto-detect Windows/Linux paths below.
+ * =============================================================================
  */
 import fs from 'node:fs';
 import os from 'node:os';

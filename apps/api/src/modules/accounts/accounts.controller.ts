@@ -1,9 +1,19 @@
+/**
+ * =============================================================================
+ * FILE: accounts.controller.ts
+ * MODULE: accounts API
+ *
+ * WHAT: Thin HTTP layer — parse req, call accounts.service, send res.
+ *       NO business logic here. NO direct Prisma calls.
+ *
+ * TEAM: Add a new handler function + wire it in accounts.routes.ts + service.
+ * =============================================================================
+ */
 import type { Request, Response } from 'express';
 import { asyncHandler } from '../../shared/middleware/async-handler';
 import { paramId } from '../../shared/utils/params';
 import * as accountsService from './accounts.service';
 
-/** Thin HTTP layer — delegates to accounts.service.ts */
 export const list = asyncHandler(async (req: Request, res: Response) => {
   const body = await accountsService.listAccounts(req.user!);
   res.json(body);
@@ -37,16 +47,19 @@ export const getImportTemplate = asyncHandler(async (_req: Request, res: Respons
   accountsService.getImportTemplate(res);
 });
 
+/** POST /login — triggers Playwright batch login (see flipkart-account-login.ts) */
 export const login = asyncHandler(async (req: Request, res: Response) => {
   const result = await accountsService.loginAccounts(req.user!, req.body);
   res.status(result.status).json(result.body);
 });
 
+/** GET /balances — SuperCoins & Wallet tab data (hasSession flag, no storageState leak) */
 export const listBalances = asyncHandler(async (req: Request, res: Response) => {
   const body = await accountsService.listAccountBalances(req.user!);
   res.json(body);
 });
 
+/** POST /refresh-balances — enqueue BullMQ supercoin-refresh jobs (needs API --worker) */
 export const refreshBalances = asyncHandler(async (req: Request, res: Response) => {
   const result = await accountsService.refreshAccountBalances(req.user!, req.body);
   res.status(result.status).json(result.body);

@@ -1,6 +1,13 @@
 /**
- * Shared retry helper for Playwright automation (login, balance scrape).
- * Default 3 attempts with linear backoff — same cap as UI apiFetchWithRetry.
+ * =============================================================================
+ * FILE: retry.ts
+ * PACKAGE: @flipkart/automation
+ *
+ * WHAT: Generic retry wrapper for Playwright operations (login, scrape).
+ * DEFAULT: 3 attempts with linear backoff — matches web retry-fetch.ts cap.
+ *
+ * Used by: flipkart-account-login.ts, account-balance-scraper.ts
+ * =============================================================================
  */
 export async function withRetry<T>(
   fn: () => Promise<T>,

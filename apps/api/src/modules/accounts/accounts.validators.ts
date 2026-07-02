@@ -1,3 +1,15 @@
+/**
+ * =============================================================================
+ * FILE: accounts.validators.ts
+ * MODULE: accounts API
+ *
+ * WHAT: Zod schemas — validate request bodies before service layer runs.
+ *
+ * IMPORTANT LIMITS (keep in sync with UI types.ts ACCOUNTS_PAGE_SIZE = 30):
+ *   LoginAccountsSchema     → max 30 accountIds per POST /login
+ *   RefreshBalancesSchema   → max 30 optional accountIds per refresh
+ * =============================================================================
+ */
 import { z } from 'zod';
 import { AccountType } from '@flipkart/database';
 import { normalizeAccountType } from '../../shared/utils/account-type';
@@ -28,12 +40,12 @@ export const AccountSchema = AccountObjectSchema.refine((row) => row.manualOtp |
 
 export const ImportAccountsSchema = z.array(AccountSchema);
 
-/** POST /api/accounts/login — Login All / Login Selected / single row (max 30). */
+/** POST /api/accounts/login — Login All / Login Selected / single row */
 export const LoginAccountsSchema = z.object({
   accountIds: z.array(z.string().min(1)).min(1).max(30),
 });
 
-/** POST /api/accounts/refresh-balances — optional subset; server still caps at 30. */
+/** POST /api/accounts/refresh-balances — optional subset; service still caps batch at 30 */
 export const RefreshBalancesSchema = z.object({
   accountIds: z.array(z.string().min(1)).max(30).optional(),
 });

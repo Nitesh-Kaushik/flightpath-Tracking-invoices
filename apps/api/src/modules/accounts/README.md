@@ -1,36 +1,44 @@
-# Accounts Module
+# Accounts Module (API)
+
+**Team guide (read first):** `apps/web/src/features/workspace/TEAM_GUIDE.md`
 
 Flipkart account management: CRUD, CSV import/export, batch login (max 30 per page).
 
 ## Routes (`accounts.routes.ts`)
 
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/` | List accounts (passwords stripped) |
-| POST | `/` | Create account |
-| POST | `/import` | Bulk CSV import |
-| GET | `/import-template` | Download CSV template |
-| POST | `/login` | Playwright login batch (`accountIds`, max 30) |
-| GET | `/balances` | List for SuperCoins & Wallet tab |
-| POST | `/refresh-balances` | Queue scrape for logged-in accounts |
+| Method | Path | Purpose | UI tab |
+|--------|------|---------|--------|
+| GET | `/` | List accounts (passwords stripped) | Accounts |
+| POST | `/` | Create account | Accounts |
+| POST | `/import` | Bulk CSV import | Accounts |
+| GET | `/import-template` | Download CSV template | Accounts |
+| POST | `/login` | Playwright login batch (`accountIds`, max 30) | Accounts |
+| GET | `/balances` | List for SuperCoins & Wallet tab | SuperCoins |
+| POST | `/refresh-balances` | Queue scrape for logged-in accounts | SuperCoins |
 
-## Files
+## Which file to edit
+
+| Change | File |
+|--------|------|
+| New URL / method | `accounts.routes.ts` |
+| Validate request body | `accounts.validators.ts` |
+| Business rules | `accounts.service.ts` |
+| Database query | `accounts.repository.ts` |
+| HTTP handler only | `accounts.controller.ts` |
+
+## Automation (`packages/automation`)
 
 | File | Role |
 |------|------|
-| `accounts.validators.ts` | Zod schemas (login max 30, refresh optional ids) |
-| `accounts.repository.ts` | Prisma queries |
-| `accounts.service.ts` | Business logic |
-| `accounts.controller.ts` | HTTP handlers |
-| `accounts.routes.ts` | Express router |
+| `flipkart-account-login.ts` | Login from Accounts tab; saves `storageState` |
+| `account-balance-scraper.ts` | SuperCoin + wallet scrape using saved session |
+| `retry.ts` | 3-attempt retry helper |
 
-## Automation (packages/automation)
+## Web UI (`apps/web`)
 
-- `flipkart-account-login.ts` — login from Accounts tab; saves `storageState`
-- `account-balance-scraper.ts` — SuperCoin + wallet scrape using saved session
+| Folder | Role |
+|--------|------|
+| `features/workspace/accounts/` | Accounts tab UI |
+| `features/workspace/supercoins/` | SuperCoins & Wallet tab UI |
 
-## UI (apps/web)
-
-`features/workspace/accounts/` — one file per concern (types, hook, toolbar, table, modal, view).
-
-Mounted at `/api/accounts`.
+Mounted at `/api/accounts` in `app.ts`.

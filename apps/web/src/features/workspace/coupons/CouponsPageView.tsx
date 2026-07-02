@@ -1,6 +1,28 @@
 'use client';
 
-/** Coupons tab — import/export promo codes mapped to account email. Route: /workspace/coupons */
+/**
+ * =============================================================================
+ * FILE: CouponsPageView.tsx
+ * TAB:  Coupons  |  Route: /workspace/coupons
+ * OWNER: Ritik (primary)
+ *
+ * WHAT: List promo codes linked to Flipkart account emails.
+ *       Uses shared CrudTable + ImportExportButtons components.
+ *
+ * API:
+ *   GET  /api/coupons         → list
+ *   POST /api/coupons/import  → CSV import (columns: coupon, account)
+ *   GET  /api/coupons/export  → Excel download
+ *   DELETE /api/coupons/:id   → remove row
+ *
+ * TEAM FAQ:
+ *   Q: Where did SuperCoins go?
+ *   A: Separate sidebar tab "SuperCoins & Wallet balance" (/workspace/supercoins)
+ *
+ *   Q: Account email in import not found?
+ *   A: Create/import the account on Flipkart Accounts tab first.
+ * =============================================================================
+ */
 import { useEffect, useState, useCallback } from 'react';
 import { apiFetchWithRetry } from '@/lib/retry-fetch';
 import { CrudTable } from '@/components/crud/crud-table';

@@ -1,6 +1,17 @@
 'use client';
 
-/** Table columns: email, session status, SuperCoins, wallet ₹, timestamps. */
+/**
+ * =============================================================================
+ * FILE: SupercoinsTable.tsx
+ * TAB:  SuperCoins & Wallet balance
+ *
+ * WHAT: Displays scraped balance data (read-only — no edit cells).
+ *
+ * Session column:
+ *   "Logged in"     → hasSession true  → included in refresh
+ *   "Not logged in" → go to Accounts tab and click Login first
+ * =============================================================================
+ */
 import type { AccountBalance } from './types';
 
 interface Props {

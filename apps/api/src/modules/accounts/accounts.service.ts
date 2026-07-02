@@ -1,9 +1,17 @@
 /**
- * Accounts module — business logic for Flipkart Accounts tab + SuperCoins & Wallet tab.
+ * =============================================================================
+ * MODULE: accounts — business logic
  *
- * Login: launches Playwright batch login (max 30 ids).
- * Balances: lists accounts with hasSession flag; refresh queues worker jobs for logged-in rows only.
- * SuperCoin/wallet values are NOT edited here — scraped by account-balance-scraper in worker.
+ * Login flow:
+ *   loginAccounts() → loginFlipkartAccounts() in packages/automation
+ *   → saves Account.storageState + lastLoginAt
+ *
+ * Balance flow (SuperCoins tab):
+ *   listAccountBalances() → hasSession boolean (never returns raw storageState)
+ *   refreshAccountBalances() → enqueueSupercoinRefresh() → worker.ts scrapes
+ *
+ * Passwords: encrypted via encryptAccountPassword; never returned in list/export.
+ * =============================================================================
  */
 import type { Response } from 'express';
 import path from 'node:path';

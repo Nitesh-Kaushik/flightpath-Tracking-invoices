@@ -1,9 +1,20 @@
 /**
- * SuperCoin + Flipkart wallet balance scraper.
+ * =============================================================================
+ * FILE: account-balance-scraper.ts
+ * PACKAGE: @flipkart/automation
  *
- * Requires Account.storageState from Accounts-tab login — does not scrape without a session.
- * Queued via POST /api/accounts/refresh-balances → BullMQ supercoin-refresh worker.
- * FlipkartSuperCoinScraper alias kept for backward compatibility with worker.ts.
+ * WHAT: Scrapes SuperCoin count + Flipkart wallet ₹ from logged-in session.
+ * CALLED BY: worker.ts supercoin-refresh queue (NOT directly from UI).
+ *
+ * REQUIRES: Account.storageState from flipkart-account-login.ts first.
+ *           Without it, fetchBalances() throws — user must login on Accounts tab.
+ *
+ * FLOW:
+ *   SuperCoins tab → Refresh → POST /api/accounts/refresh-balances
+ *   → enqueueSupercoinRefresh → worker → fetchBalances() → updates DB columns
+ *
+ * FlipkartSuperCoinScraper is a backward-compatible alias for the class name.
+ * =============================================================================
  */
 import type { Browser, BrowserContext, BrowserContextOptions, Page } from 'playwright';
 import { chromium } from 'playwright-extra';
