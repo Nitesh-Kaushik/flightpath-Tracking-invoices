@@ -11,8 +11,12 @@
 | Name | GitHub | Role | Primary code |
 |------|--------|------|----------------|
 | **Virender Dhiman** | [@virrdhiman](https://github.com/virrdhiman) | Lead / integrator | Schema merges, PR approval, VPS deploy |
-| **Vishal** | [@Vishal-scripts](https://github.com/Vishal-scripts) | **Checkout automation** | Checkout bot, OTP session, crypto, order-runs worker |
-| **Ritik** | [@Ritik0088](https://github.com/Ritik0088) | **Platform + scrapers** | API, web UI, SuperCoin/tracking/invoice Playwright scrapers |
+| **Vishal** | [@Vishal-scripts](https://github.com/Vishal-scripts) | **Checkout automation** | Checkout bot, OTP session, processing (T002, T003) |
+| **Ritik** | [@Ritik0088](https://github.com/Ritik0088) | **Platform + accounts** | Accounts, Cards, Gift Cards, Coupons, Wallet, SuperCoins (T001, T009–T013) |
+| **Garima** | *(add GitHub username)* | **Offers + inventory** | Offer engine, stock check (T004, T014) |
+| **Nitesh** | *(add GitHub username)* | **Tracking + architecture** | Tracking, invoices, ADRs, sprint (T005–T008) |
+
+**Full task list:** [TEAM_TASK_REGISTER.md](./TEAM_TASK_REGISTER.md) (T001–T014 → GitHub issues #17–#30)
 
 Both developers have **write** access to the repo. They work on **feature branches** and open **Pull Requests** — they do not push directly to `main`.
 
@@ -36,17 +40,36 @@ Everything runs from **GitHub `main`** — not from the lead’s laptop.
 
 ---
 
-## 3. Sprint 1 assignments (start now)
+## 3. Sprint assignments (T001–T014)
 
-Track progress in GitHub Issues:
+Track progress in [TEAM_TASK_REGISTER.md](./TEAM_TASK_REGISTER.md) and GitHub Issues:
 
-| Issue | Assignee | Task | Priority |
-|-------|----------|------|----------|
-| [#4](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/4) | Ritik | **R0 Flipkart Accounts tab** — edit, import, errors, status | **Start here** |
-| [#1](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/1) | Ritik | V1 SuperCoin scraper + worker hardening | After #4 |
-| [#2](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/2) | Ritik | V2 tracking-sync worker + scraper | After #1 |
-| [#3](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/3) | Vishal | V3 Checkout session restore | Now |
-| [#5](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/5) | Ritik | R3 SuperCoin fetch UX on coupons page | After #1 |
+| Task | Issue | Assignee | Module |
+|------|-------|----------|--------|
+| T001 | [#17](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/17) | Ritik | Flipkart Accounts |
+| T002 | [#18](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/18) | Vishal | Checkout |
+| T003 | [#19](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/19) | Vishal | Processing |
+| T004 | [#20](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/20) | Garima | Offers |
+| T005 | [#21](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/21) | Nitesh | Order Tracking |
+| T006 | [#22](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/22) | Nitesh | Invoices |
+| T007 | [#23](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/23) | Nitesh | Architecture |
+| T008 | [#24](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/24) | Nitesh | Leadership |
+| T009 | [#25](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/25) | Ritik | Cards |
+| T010 | [#26](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/26) | Ritik | Gift Cards |
+| T011 | [#27](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/27) | Ritik | Coupons |
+| T012 | [#28](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/28) | Ritik | Wallet |
+| T013 | [#29](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/29) | Ritik | Super Coins |
+| T014 | [#30](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/30) | Garima | Stock / optimisation |
+
+### Legacy issues (close when T00x verified)
+
+| Old issue | Replaced by |
+|-----------|-------------|
+| [#4](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/4) | T001 |
+| [#1](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/1) | T013 |
+| [#2](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/2) | T005 |
+| [#3](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/3) | T002 |
+| [#5](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/5) | T011 + T013 |
 
 Labels: `automation` / `platform` / `scrapers` / `sprint-1`
 

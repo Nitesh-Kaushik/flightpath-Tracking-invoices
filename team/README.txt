@@ -26,9 +26,12 @@ WHEN FINISHED CODING:
      -> builds, commits, pushes branch, opens PR page
   2. Create Pull Request -> assign @virrdhiman
 
-YOUR TASKS:
-  Ritik  -> https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/4
-  Vishal -> https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/3
+YOUR TASKS (see docs/TEAM_TASK_REGISTER.md):
+  Ritik   -> T001,T009-T013  issues #17,#25-29
+  Vishal  -> T002,T003      issues #18,#19
+  Garima  -> T004,T014      issues #20,#30
+  Nitesh  -> T005-T008      issues #21-24
+  Lead    -> merge PRs + deploy-to-vps.ps1
 
 RULES:
   - Never push directly to main (PUSH.bat blocks this)
