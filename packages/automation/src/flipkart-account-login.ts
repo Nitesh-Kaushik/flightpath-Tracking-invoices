@@ -36,8 +36,8 @@ import { decryptAccountPassword } from './crypto';
 // import { FlipkartAccountBalanceScraper } from './account-balance-scraper';
 chromium.use(StealthPlugin());
 
-/** Per-account retry limit (matches team requirement: 2–3 attempts, not more). */
-const MAX_LOGIN_ATTEMPTS = 3;
+/** Per-account retry limit (1 attempt only). */
+const MAX_LOGIN_ATTEMPTS = 1;
 /** UI pagination and API LoginAccountsSchema both enforce 30 per batch. */
 const MAX_BATCH_SIZE = 30;
 

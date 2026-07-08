@@ -18,7 +18,7 @@ export class FlipkartAccountBalanceScraper {
       walletBalance,
     };
   }
-// //div[.='SuperCoin Balance']/parent::div/div[last()]
+
   private async scrapeSuperCoins(page: Page): Promise<number> {
     await page.goto(SUPERCOIN_URL, {
       waitUntil: "domcontentloaded",
@@ -27,8 +27,8 @@ export class FlipkartAccountBalanceScraper {
     await page.waitForLoadState("networkidle");
 
     const locator = page.locator(
-    'xpath=//div[normalize-space()="SuperCoin Balance"]/parent::div/div[last()]'
-  );
+      'xpath=//div[normalize-space()="SuperCoin Balance"]/parent::div/div[last()]'
+    );
 
     await locator.first().waitFor({
       state: "visible",
@@ -36,14 +36,9 @@ export class FlipkartAccountBalanceScraper {
     });
 
     const coinsText = await locator.first().textContent();
-
     console.log("SuperCoin:", coinsText);
 
-    const coins = parseInt(
-      coinsText?.replace(/,/g, "").trim() || "0",
-      10
-    );
-
+    const coins = parseInt(coinsText?.replace(/,/g, "").trim() || "0", 10);
     return Number.isNaN(coins) ? 0 : coins;
   }
 
@@ -54,6 +49,13 @@ export class FlipkartAccountBalanceScraper {
 
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(2000);
+
+    // Check if we're on login page (not authenticated)
+    const currentUrl = page.url();
+    if (currentUrl.includes('account/login')) {
+      console.log("[Wallet] Not logged in — skipping wallet scrape, returning 0");
+      return 0;
+    }
 
     // Try multiple selectors to find the wallet balance
     const walletSelectors = [

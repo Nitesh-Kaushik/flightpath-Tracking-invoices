@@ -271,6 +271,6 @@ export function useAccountsPage() {
     runLogin,
     handleDelete,
     loginSelected: () => runLogin(selectedIds, 'Login selected'),
-    loginAllOnPage: () => runLogin(allIds, 'Login all'),
+    loginAllOnPage: () => runLogin(pageIds, 'Login all'),
   };
 }
