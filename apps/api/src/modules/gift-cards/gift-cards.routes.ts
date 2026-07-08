@@ -10,3 +10,4 @@ giftCardsRoutes.get('/export', requirePermission('giftCards'), giftCardsControll
 giftCardsRoutes.post('/', requirePermission('giftCards'), giftCardsController.create);
 giftCardsRoutes.delete('/:id', requirePermission('giftCards'), giftCardsController.remove);
 giftCardsRoutes.post('/import', requirePermission('giftCards'), giftCardsController.importGiftCards);
+giftCardsRoutes.post('/run-automation', requirePermission('giftCards'), giftCardsController.runAutomation);

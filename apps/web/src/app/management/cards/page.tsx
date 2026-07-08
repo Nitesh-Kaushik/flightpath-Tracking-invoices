@@ -63,6 +63,20 @@ export default function CardsPage() {
     { key: 'employeeId', label: 'Employee ID' },
   ];
 
+
+  const banks = [
+  'HDFC Bank',
+  'ICICI Bank',
+  'State Bank of India',
+  'Axis Bank',
+  'Punjab National Bank',
+  'Kotak Mahindra Bank',
+  'Bank of Baroda',
+  'Canara Bank',
+  'Union Bank',
+  'IndusInd Bank',
+];
+
   return (
     <>
       <CrudTable
@@ -94,12 +108,48 @@ export default function CardsPage() {
             load();
           }} className="bg-[var(--surface)] border border-[var(--border)] rounded-xl p-6 w-full max-w-md space-y-3 max-h-[90vh] overflow-y-auto">
             <h3 className="font-semibold">Add Card</h3>
-            {fields.map(({ key, label, required }) => (
-              <input key={key} placeholder={label} value={form[key]}
-                onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
-                required={!!required} />
-            ))}
+          {fields.map(({ key, label, required }) => {
+  if (key === 'bank') {
+    return (
+      <select
+        key={key}
+        value={form.bank}
+        onChange={(e) =>
+          setForm({
+            ...form,
+            bank: e.target.value,
+          })
+        }
+        className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
+        required
+      >
+        <option value="">Select Bank</option>
+
+        {banks.map((bank) => (
+          <option key={bank} value={bank}>
+            {bank}
+          </option>
+        ))}
+      </select>
+    );
+  }
+
+  return (
+    <input
+      key={key}
+      placeholder={label}
+      value={form[key]}
+      onChange={(e) =>
+        setForm({
+          ...form,
+          [key]: e.target.value,
+        })
+      }
+      className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
+      required={!!required}
+    />
+  );
+})}
             <div className="flex gap-2">
               <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Save</button>
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>

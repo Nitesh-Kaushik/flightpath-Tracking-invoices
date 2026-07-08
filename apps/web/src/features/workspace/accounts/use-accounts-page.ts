@@ -59,8 +59,11 @@ export function useAccountsPage() {
     [rows, page],
   );
   const pageIds = useMemo(() => pageRows.map((r) => r.id), [pageRows]);
+  const allIds = useMemo(() => rows.map((r) => r.id), [rows]);
+  const selectedIds = useMemo(() => Array.from(selected), [selected]);
   const allPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
   const selectedOnPageCount = pageIds.filter((id) => selected.has(id)).length;
+  const selectedCount = selectedIds.length;
 
   /** Fetch all accounts on mount and after create/import/login/delete. */
   const load = useCallback(async () => {
@@ -131,7 +134,7 @@ export function useAccountsPage() {
         mobile: r.mobile || r.mobile_no || undefined,
         otpKey: r.otp_key || r.otpKey || undefined,
         password: r.password || '',
-        accountType: r.account_type ?? r.accountType ?? 'gmail',
+        accountType: r.account_type ?? r.accountType ?? 'Webmail',
         url: r.url && String(r.url).trim() ? r.url : 'https://www.flipkart.com',
         proxyUrl: r.proxy_url || r.proxyUrl || undefined,
         manualOtp: r.manual_otp === 'True' || r.manual_otp === 'true' || r.manual_otp === true || r.manual_otp === '1',
@@ -202,22 +205,17 @@ export function useAccountsPage() {
 
     try {
       const result = await apiFetchWithRetry<{
-        results: LoginResult[];
-        succeeded: number;
-        failed: number;
+        message: string;
+        started: number;
+        missing?: number[];
       }>('/api/accounts/login', {
         method: 'POST',
         body: JSON.stringify({ accountIds }),
       });
 
-      const failedLines = result.results
-        .filter((r) => !r.success)
-        .map((r) => `${r.email}: ${r.error ?? 'unknown error'}`)
-        .join('\n');
-
       alert(
-        `${label} complete\nSucceeded: ${result.succeeded}\nFailed: ${result.failed}` +
-          (failedLines ? `\n\n${failedLines}` : ''),
+        `${label} started\n${result.message}` +
+          (result.missing ? `\n\nMissing accounts: ${result.missing.length}` : ''),
       );
       await load();
     } catch (e) {
@@ -253,6 +251,8 @@ export function useAccountsPage() {
     pageRows,
     pageIds,
     selected,
+    allIds,
+    selectedCount,
     allPageSelected,
     selectedOnPageCount,
     loggingIn,
@@ -270,7 +270,7 @@ export function useAccountsPage() {
     syncOtpKeys,
     runLogin,
     handleDelete,
-    loginSelected: () => runLogin(pageIds.filter((id) => selected.has(id)), 'Login selected'),
-    loginAllOnPage: () => runLogin(pageIds, 'Login all (this page)'),
+    loginSelected: () => runLogin(selectedIds, 'Login selected'),
+    loginAllOnPage: () => runLogin(allIds, 'Login all'),
   };
 }

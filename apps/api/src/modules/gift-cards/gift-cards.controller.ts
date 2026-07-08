@@ -25,3 +25,8 @@ export const importGiftCards = asyncHandler(async (req: Request, res: Response) 
   const result = await giftCardsService.importGiftCards(req.user!, req.body);
   res.status(result.status).json(result.body);
 });
+
+export const runAutomation = asyncHandler(async (req: Request, res: Response) => {
+  const result = await giftCardsService.runGiftCardAutomation(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});

@@ -16,7 +16,10 @@
 import type { Response } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
-import { loginFlipkartAccounts } from '@flipkart/automation';
+import {
+    runAutomation,
+    AutomationAction,
+} from '@flipkart/automation';
 import type { AuthUser } from '../../shared/auth/jwt';
 import { encryptAccountPassword } from '@flipkart/automation';
 import { sendExcel } from '../../shared/utils/export';
@@ -157,16 +160,21 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
     const foundIds = new Set(accounts.map((a) => a.id));
     const missing = accountIds.filter((id) => !foundIds.has(id));
 
-    const results = await loginFlipkartAccounts(accounts);
-    const succeeded = results.filter((r) => r.success).length;
-    const failed = results.filter((r) => !r.success).length;
+    // Run login in the background (fire-and-forget) to avoid HTTP timeout.
+    // Each account login takes 30-60s due to webmail OTP extraction.
+    // Results are saved to DB (status, lastLoginAt) — frontend can refresh to see them.
+ runAutomation({
+    accounts,
+    action: AutomationAction.LOGIN,
+}).catch((err) => {
+    console.error("[Automation Runner]", err);
+});
 
     return {
       status: 200 as const,
       body: {
-        results,
-        succeeded,
-        failed,
+        message: `Login started for ${accounts.length} account(s). Browsers will open sequentially. Check account status after each completes.`,
+        started: accounts.length,
         missing: missing.length ? missing : undefined,
       },
     };

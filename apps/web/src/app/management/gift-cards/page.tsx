@@ -6,18 +6,36 @@ import { CrudTable } from '@/components/crud/crud-table';
 import { ImportExportButtons } from '@/components/crud/import-export';
 
 interface GiftCard { id: string; giftCardNo: string; balance?: number }
-
+interface Account {
+  id: string;
+  email: string;
+}
 export default function GiftCardsPage() {
   const [rows, setRows] = useState<GiftCard[]>([]);
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountSearch, setAccountSearch] = useState('');
+const [selectedAccountId, setSelectedAccountId] = useState('');
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [form, setForm] = useState({ giftCardNo: '', giftCardPassword: '', balance: '' });
+ 
+const [selectedGiftCardIds, setSelectedGiftCardIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setRows(await apiFetch<GiftCard[]>('/api/gift-cards'));
+    const [giftCards, accountList] = await Promise.all([
+  apiFetch<GiftCard[]>('/api/gift-cards'),
+  apiFetch<Account[]>('/api/accounts'),
+]);
+
+setRows(giftCards);
+setAccounts(accountList);
     setLoading(false);
   }, []);
+
+  const filteredAccounts = accounts.filter((account) =>
+  account.email.toLowerCase().includes(accountSearch.toLowerCase())
+);
 
   useEffect(() => { load(); }, [load]);
 
@@ -45,7 +63,42 @@ export default function GiftCardsPage() {
     setForm({ giftCardNo: '', giftCardPassword: '', balance: '' });
     load();
   }
+async function handleClear() {
+  if (selectedGiftCardIds.length === 0) return;
 
+  await Promise.all(
+    selectedGiftCardIds.map((id) =>
+      apiFetch(`/api/gift-cards/${id}`, {
+        method: 'DELETE',
+      })
+    )
+  );
+
+  setSelectedGiftCardIds([]);
+  load();
+}
+
+async function handleRun() {
+  if (!selectedAccountId) return;
+
+  if (selectedGiftCardIds.length === 0) return;
+
+  try {
+    const result = await apiFetch<{ message: string; result: unknown }>('/api/gift-cards/run-automation', {
+      method: 'POST',
+      body: JSON.stringify({
+        accountId: selectedAccountId,
+        giftCardIds: selectedGiftCardIds,
+      }),
+    });
+
+    alert(`Automation completed!\n${result.message}\n\nCheck account SuperCoin & Wallet balances in Accounts page.`);
+  } catch (err) {
+    alert('Automation failed: ' + (err instanceof Error ? err.message : 'Unknown error'));
+  }
+
+  load();
+}
   return (
     <>
       <CrudTable
@@ -53,11 +106,68 @@ export default function GiftCardsPage() {
         subtitle="Encrypted gift card credentials"
         loading={loading}
         rows={rows}
+          selectedIds={selectedGiftCardIds}
+onSelectedIdsChange={setSelectedGiftCardIds}
         columns={[
           { key: 'giftCardNo', label: 'Card No' },
           { key: 'balance', label: 'Balance', render: (r) => r.balance != null ? `₹${r.balance}` : '—' },
         ]}
-        toolbar={<ImportExportButtons exportPath="/api/gift-cards/export" exportFilename="gift-cards.xlsx" onImport={handleImport} />}
+        toolbar={  <div className="flex items-center justify-between w-full">
+    <div className="flex items-center gap-2">
+      <div className="relative w-72">
+  <input
+    type="text"
+    placeholder="Search account..."
+    value={accountSearch}
+    onChange={(e) => setAccountSearch(e.target.value)}
+    className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
+  />
+
+  {accountSearch && (
+    <div className="absolute z-50 mt-1 w-full max-h-56 overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--surface)] shadow-lg">
+      {filteredAccounts.map((account) => (
+        <button
+          key={account.id}
+          type="button"
+          onClick={() => {
+            setSelectedAccountId(account.id);
+            setAccountSearch(account.email);
+          }}
+          className="block w-full px-3 py-2 text-left hover:bg-gray-700"
+        >
+          {account.email}
+        </button>
+      ))}
+    </div>
+  )}
+</div>
+      <button
+  onClick={handleRun}
+  disabled={
+    !selectedAccountId ||
+    selectedGiftCardIds.length === 0
+  }
+  className="bg-green-600 hover:bg-green-700 rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50"
+>
+  Run
+</button>
+
+      <button
+        onClick={handleClear}
+        disabled={selectedGiftCardIds.length === 0}
+        className="bg-red-600 hover:bg-red-700 rounded-lg px-4 py-2 text-sm text-white disabled:opacity-50"
+      >
+        Clear
+      </button>
+    </div>
+
+    <ImportExportButtons
+      exportPath="/api/gift-cards/export"
+      exportFilename="gift-cards.xlsx"
+      onImport={handleImport}
+    />
+  </div>
+}
         onCreate={() => setShowModal(true)}
         createLabel="Add Gift Card"
         onDelete={(id) => apiFetch(`/api/gift-cards/${id}`, { method: 'DELETE' }).then(load)}

@@ -1,6 +1,6 @@
 import { Queue, Worker, Job } from 'bullmq';
 import { prisma, OrderRunStatus } from '@flipkart/database';
-import { FlipkartCheckoutBot, FlipkartSuperCoinScraper } from '@flipkart/automation';
+import { FlipkartCheckoutBot, runAutomation, AutomationAction } from '@flipkart/automation';
 import { broadcastOrderStatus, broadcastNotification } from '../socket';
 import { getRedisConnection } from '../shared/redis';
 
@@ -95,21 +95,20 @@ export async function startWorker(): Promise<void> {
     async (job: Job<{ accountId: string }>) => {
       const account = await prisma.account.findUnique({ where: { id: job.data.accountId } });
       if (!account) throw new Error(`Account ${job.data.accountId} not found`);
+      if (!account.storageState) throw new Error(`Account ${account.email} has no saved session — log in first`);
 
-      const scraper = new FlipkartSuperCoinScraper();
-      const balances = await scraper.fetchBalances(account);
-
-      await prisma.account.update({
-        where: { id: account.id },
-        data: {
-          superCoinBalance: balances.superCoinBalance,
-          superCoinUpdatedAt: new Date(),
-          walletBalance: balances.walletBalance,
-          walletUpdatedAt: new Date(),
-        },
+      // This will login the account if needed and scrape SuperCoin + Wallet balances
+      const result = await runAutomation({
+        accounts: [account],
+        action: AutomationAction.LOGIN,
       });
 
-      return { accountId: account.id, ...balances };
+      const accResult = result.accounts[0];
+      return {
+        accountId: account.id,
+        superCoinBalance: accResult.balance?.superCoinBalance ?? 0,
+        walletBalance: accResult.balance?.walletBalance ?? 0,
+      };
     },
     { connection, concurrency: 1 },
   );
