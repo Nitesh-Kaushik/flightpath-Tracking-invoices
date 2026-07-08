@@ -81,24 +81,6 @@ export class FlipkartAccountBalanceScraper {
       }
     }
 
-    // Fallback: get the entire body text and find wallet-related amounts
-    const bodyText = await page.locator('body').innerText().catch(() => '');
-    console.log("Wallet page body sample:", bodyText.substring(0, 500));
-
-    // Look for patterns like "₹0" or "Gift Cards₹0" or "Wallet Balance: ₹X"
-    const amountMatch = bodyText.match(/(?:wallet|gift\s*card|balance)[^₹]*₹?\s*([\d,]+)/i);
-    if (amountMatch) {
-      const parsed = parseInt(amountMatch[1].replace(/,/g, ""), 10);
-      if (!Number.isNaN(parsed)) return parsed;
-    }
-
-    // Last resort: find any ₹ amount
-    const anyAmount = bodyText.match(/₹\s*([\d,]+)/);
-    if (anyAmount) {
-      const parsed = parseInt(anyAmount[1].replace(/,/g, ""), 10);
-      if (!Number.isNaN(parsed)) return parsed;
-    }
-
     return 0;
   }
 }
