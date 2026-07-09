@@ -69,7 +69,7 @@ export class FlipkartAccountBalanceScraper {
         const locator = page.locator(selector).first();
         if (await locator.isVisible({ timeout: 3000 })) {
           const walletText = await locator.textContent();
-          console.log("Wallet balance text found:", walletText);
+          console.log("Wallet balance:", walletText);
           const walletMatch = walletText?.match(/₹?\s*([\d,]+)/);
           if (walletMatch) {
             const wallet = parseInt(walletMatch[1].replace(/,/g, ""), 10);

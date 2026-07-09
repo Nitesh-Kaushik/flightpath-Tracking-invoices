@@ -34,25 +34,96 @@ export async function redeemGiftCards(
   console.log("Gift Card page loaded.");
 
   const results: GiftCardResult[] = [];
-  const cardNumberInput = page.locator('input[name="cardNumber"]');
-  const pinInput = page.locator("//input[@type='password']");
-  const addGiftCardButton = page.locator(
-    "//button[@type='submit' and normalize-space()='ADD GIFT CARD TO ACCOUNT']"
-  );
 
   for (const [index, giftCard] of giftCards.entries()) {
     try {
       console.log(`\n--- Adding Gift Card ${index + 1}/${giftCards.length} ---`);
 
-      // Click "ADD A GIFT CARD" to open the popup
+      // Click "ADD A GIFT CARD" to open the popup — try multiple selectors
       console.log("Clicking 'ADD A GIFT CARD' button...");
-      await page.locator("//div[span[normalize-space()='ADD A GIFT CARD']]").click();
-      await page.waitForTimeout(1000);
+      const addGiftCardTrigger = page.locator(
+        "//div[span[normalize-space()='ADD A GIFT CARD']]"
+      );
+      try {
+        await addGiftCardTrigger.click({ timeout: 5000 });
+      } catch {
+        // Fallback: try button directly
+        console.log("First selector failed, trying fallback...");
+        await page.locator("//span[normalize-space()='ADD A GIFT CARD']").click({ timeout: 5000 });
+      }
+      await page.waitForTimeout(2000);
 
-      // Wait for popup inputs
+      // Debug: log current URL and page content after clicking
+      console.log("Current URL after click:", page.url());
+      const pageText = await page.locator('body').innerText().catch(() => '');
+      const hasPopup = pageText.includes('cardNumber') || pageText.includes('Gift Card Number');
+      console.log("Popup detected in page text:", hasPopup);
+
+      // Wait for popup inputs — try multiple selectors
       console.log("Waiting for popup inputs...");
-      await cardNumberInput.waitFor({ state: "visible", timeout: 10000 });
-      await pinInput.waitFor({ state: "visible", timeout: 10000 });
+      const cardNumberInput = page.locator('input[name="cardNumber"]');
+      const pinInput = page.locator("//input[@type='password']");
+      const addGiftCardButton = page.locator("//button[@type='submit']");
+      
+      try {
+        await cardNumberInput.waitFor({ state: "visible", timeout: 8000 });
+      } catch {
+        // Fallback: try other common gift card input selectors
+        console.log("input[name='cardNumber'] not found, trying fallback selectors...");
+        const fallbackInputs = [
+          "//input[contains(@placeholder, 'card') or contains(@placeholder, 'Card')]",
+          "//input[contains(@name, 'card') or contains(@name, 'Card')]",
+          "//div[contains(text(), 'Gift Card Number')]/following-sibling::input",
+          "//div[contains(text(), 'Card Number')]/following-sibling::input",
+        ];
+        let found = false;
+        for (const sel of fallbackInputs) {
+          const loc = page.locator(sel);
+          if (await loc.count() > 0) {
+            console.log("Found input with fallback selector:", sel);
+            await loc.first().fill(giftCard.cardNumber);
+            found = true;
+            break;
+          }
+        }
+        if (!found) throw new Error('Could not find gift card number input field');
+        // Try to find password input
+        const fallbackPins = [
+          "//input[contains(@placeholder, 'PIN') or contains(@placeholder, 'pin')]",
+          "//input[contains(@placeholder, 'password') or contains(@placeholder, 'Password')]",
+          "//input[contains(@name, 'pin') or contains(@name, 'Pin')]",
+        ];
+        for (const sel of fallbackPins) {
+          const loc = page.locator(sel);
+          if (await loc.count() > 0) {
+            await loc.first().fill(giftCard.pin);
+            break;
+          }
+        }
+        // Try to find submit button
+        const submitBtn = page.locator("//button[@type='submit']");
+        if (await submitBtn.count() > 0) {
+          await submitBtn.first().click();
+        }
+        console.log("Used fallback selectors successfully.");
+        await page.waitForTimeout(3000);
+        // Check result and continue to next iteration
+        const bodyText = await page.locator('body').innerText().catch(() => '');
+        const errorMatch = bodyText.match(/(invalid\s+card\s+number|already\s+added|already\s+been\s+added|expired|incorrect|not\s+valid|sorry|could\s+not|please\s+enter)/i);
+        if (errorMatch) {
+          console.error(`[GiftCardAdd] ❌ Card ${index + 1} FAILED: ${errorMatch[0]}`);
+          results.push({ cardNumber: giftCard.cardNumber, success: false, error: errorMatch[0] });
+        } else {
+          console.log(`[GiftCardAdd] ✅ Card ${index + 1} added successfully!`);
+          results.push({ cardNumber: giftCard.cardNumber, success: true });
+        }
+        console.log("Reloading gift card page for next card...");
+        await navigateToGiftCardPage(page);
+        console.log("Page reloaded.\n");
+        continue;
+      }
+      
+      await pinInput.waitFor({ state: "visible", timeout: 5000 });
       console.log("Popup inputs visible.");
 
       // Fill card details

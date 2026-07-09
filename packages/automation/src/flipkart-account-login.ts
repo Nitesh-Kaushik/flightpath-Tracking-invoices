@@ -133,26 +133,58 @@ async function extractOtpFromWebmail(page: Page, email: string, password: string
   const loginButton = page.locator('#login_submit');
   await loginButton.click();
 
-  // Wait for inbox to load
-  await page.waitForLoadState('networkidle');
-  await randomDelay(page, 1000, 2000);
+  // Wait for inbox to load — use 'load' instead of 'networkidle' because
+  // Roundcube uses long-polling/AJAX which may keep network idle from ever firing.
+  // Also add a small fixed delay to let Roundcube AJAX finish rendering the list.
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(10000);
 
-  // Find the Flipkart OTP email
-  const latestMail = page.locator(
-    "xpath=(//span[@class='subject']/a[span[contains(text(),'Flipkart Account')]])[1]"
-  );
-  await latestMail.waitFor({ timeout: 30000 });
+  // Poll for the Flipkart OTP email with retries — the email may take a few
+  // seconds to arrive after Flipkart sends the OTP.
+  const deadline = Date.now() + 35000; // total ~35s polling window
+  let latestMail = null;
+  let subject = '';
 
-  // Extract OTP from subject line
-  const subject = await latestMail.innerText();
-  console.log(`[${email}] Webmail Subject: ${subject}`);
+  while (Date.now() < deadline) {
+    // Re-locate the element each iteration in case the DOM updated
+    const mailLocator = page.locator(
+      "xpath=(//span[@class='subject']/a[span[contains(text(),'Flipkart Account')]])[1]"
+    );
 
-  const match = subject.match(/\b\d{6}\b/);
-  if (!match) {
-    throw new Error('OTP not found in email subject');
+    if (await mailLocator.count() > 0) {
+      subject = await mailLocator.first().innerText().catch(() => '');
+      if (subject) {
+        console.log(`[${email}] Webmail Subject: ${subject}`);
+        const match = subject.match(/\b\d{6}\b/);
+        if (match) {
+          return match[0];
+        }
+      }
+    }
+
+    // Not found yet — wait and retry
+    console.log(`[${email}] OTP email not yet visible, retrying in 2s...`);
+    await page.waitForTimeout(2000);
+    // Manual refresh to pick up new mail (Roundcube auto-refresh may be slow)
+    try {
+      // Try clicking Roundcube's "Refresh" button if available
+      const refreshBtn = page.locator("button[title='Refresh'], a[title='Refresh'], img[alt='Refresh']");
+      if (await refreshBtn.count() > 0) {
+        await refreshBtn.first().click();
+        await page.waitForTimeout(1500);
+      }
+    } catch {
+      // Fallback: reload the page
+      console.log(`[${email}] Refresh button not found, reloading page...`);
+      await page.goto(
+        'https://s784.bom1.mysecurecloudhost.com:2096/cpsess1260979660/3rdparty/roundcube/?_task=mail',
+        { waitUntil: 'domcontentloaded', timeout: 30000 }
+      );
+      await page.waitForTimeout(3000);
+    }
   }
 
-  return match[0];
+  throw new Error('Flipkart OTP email not found in webmail after polling timeout');
 }
 
 /**
@@ -279,16 +311,16 @@ async function performLoginAttempt(
     }
 
 
-//     const verifyButton = flipkartPage.locator(
-//     "//div[@id='container']//form//button[normalize-space()='Verify']"
-// );
+    const verifyButton = flipkartPage.locator(
+      "//div[@id='container']//form//button[normalize-space()='Verify']"
+    );
 
-// await verifyButton.waitFor({
-//     state: "visible",
-//     timeout: 10000
-// });
+    await verifyButton.waitFor({
+      state: "visible",
+      timeout: 10000
+    });
 
-// await verifyButton.click();
+    await verifyButton.click();
     console.log(`[${account.email}] OTP entered.`);
 
 await flipkartPage.waitForTimeout(5000);
@@ -309,25 +341,7 @@ console.log("isLoggedIn =", loggedIn);
       await saveSession(context, account.id);
       console.log(`[${account.email}] Login successful, session saved.`);
 
-
-      // Scrape account balances after successful login
-
-  // Scrape balances
-  // const scraper = new FlipkartAccountBalanceScraper();
-  // const balances = await scraper.fetchBalancesFromPage(flipkartPage);
-
-  // console.log(
-  //   `[${account.email}] SuperCoins: ${balances.superCoinBalance}, Wallet: ${balances.walletBalance}`
-  // );
-
-  // // Save to database
-  // await prisma.account.update({
-  //   where: { id: account.id },
-  //   data: {
-  //     superCoinBalance: balances.superCoinBalance,
-  //     walletBalance: balances.walletBalance,
-  //   },
-  // });
+ 
 
   console.log(`[${account.email}] Balances saved.`);
     } else {
