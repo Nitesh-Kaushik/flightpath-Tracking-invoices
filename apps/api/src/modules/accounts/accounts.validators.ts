@@ -16,7 +16,7 @@ import { normalizeAccountType } from '../../shared/utils/account-type';
 
 /** Shared field shape for create, update, and CSV import rows. */
 export const AccountObjectSchema = z.object({
-  email: z.string().email(),
+  email: z.string().email().transform((v) => v.trim().toLowerCase()),
   domainEmail: z.string().email().optional().nullable(),
   gmail: z.string().email().optional().nullable(),
   mobile: z.string().optional().nullable(),

@@ -10,3 +10,7 @@ trackingRoutes.post('/fast', requirePermission('tracking'), trackingController.c
 trackingRoutes.get('/merged', requirePermission('tracking'), trackingController.listMerged);
 trackingRoutes.get('/export', requirePermission('tracking'), trackingController.exportTracking);
 trackingRoutes.patch('/:id/return-refund', requirePermission('tracking'), trackingController.updateReturnRefund);
+trackingRoutes.get('/sync', requirePermission('tracking'), trackingController.listSyncRuns);
+trackingRoutes.post('/sync', requirePermission('tracking'), trackingController.runSync);
+trackingRoutes.post('/sync/cancel-all', requirePermission('tracking'), trackingController.cancelAllSync);
+trackingRoutes.post('/sync/:id/cancel', requirePermission('tracking'), trackingController.cancelSync);

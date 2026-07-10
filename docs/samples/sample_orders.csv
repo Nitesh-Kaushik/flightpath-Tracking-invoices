@@ -1,2 +1,2 @@
-product_url,quantity,repeat_count,total_price,account_emails,payment_option,super_coin,super_coin_offer,latest_delivery_date,address_full_name,address_mobile,pin_code,locality,full_address
-https://www.flipkart.com/sample-product/p/itm123,1,1,999.00,flipkart1@example.com,COD,false,false,,Demo User,9876543210,560001,Indiranagar,"123 Sample Street, Bengaluru"
+product_url,quantity,repeat_count,total_price,account_emails,payment_option,super_coin,super_coin_offer,apply_bank_offers,bank_name,latest_delivery_date,address_full_name,address_mobile,pin_code,address_state,address_city,locality,full_address,gst_number,gst_business_name,coupon_code
+https://www.flipkart.com/sample-product/p/itm123,1,1,999.00,flipkart1@example.com,COD,false,false,true,Axis,,Demo User,9876543210,560001,Karnataka,Bengaluru,Indiranagar 1st Stage,123 Sample Street,22AAAAA0000A1Z5,Sample Business Pvt Ltd,

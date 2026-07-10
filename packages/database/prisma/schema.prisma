@@ -39,6 +39,7 @@ model User {
   ownedTracking      TrackingEntry[]  @relation("TrackingOwner")
   ownedInvoices      InvoiceRecord[]  @relation("InvoiceOwner")
   ownedInventory     InventoryItem[]  @relation("InventoryOwner")
+  ownedTrackingSyncRuns TrackingSyncRun[] @relation("TrackingSyncOwner")
 
   @@index([tenantId])
 }
@@ -126,6 +127,7 @@ model Account {
   coupons     Coupon[]
   orderRuns   OrderRunAccount[]
   tracking    TrackingEntry[]
+  trackingSyncRuns TrackingSyncRun[]
   superCoinBalance Int?     @default(0)
   superCoinUpdatedAt DateTime?
   walletBalance    Int?     @default(0) // Flipkart wallet (₹) from logged-in session
@@ -194,6 +196,7 @@ enum PaymentOption {
 }
 
 enum OrderRunStatus {
+  Pending
   Queued
   LoggingIn
   InCart
@@ -225,19 +228,32 @@ model OrderRun {
   accountEmails String[] // denormalized for quick display
   paymentOption PaymentOption
 
+  // ── Product options (optional — skip if empty, use Flipkart default) ──
+  productVariant String? // e.g. "128 GB + 8 GB" or "8/128"
+  productColor   String? // e.g. "Pantone COUNTRY AIR"
+  couponCode     String? // checkout coupon code (optional)
+
   // ── Offers ──
   superCoin       Boolean @default(false)
   superCoinOffer  Boolean @default(false)
+  applyBankOffers Boolean @default(false) // HDFC/bank "Apply" on product page
+  bankName        String? // e.g. "Axis", "HDFC" — match Apply on product page
 
   // ── Constraints ──
   latestDeliveryDate DateTime?
 
-  // ── Shipping ──
+  // ── Shipping (matches Flipkart "Add delivery address" form) ──
   addressFullName String
   addressMobile   String
   pinCode         String
-  locality        String
-  fullAddress     String
+  addressState    String @default("")
+  addressCity     String @default("")
+  locality        String // Road / area / colony
+  fullAddress     String // House no. / building name
+
+  // ── GST (optional invoice) ──
+  gstNumber       String?
+  gstBusinessName String?
 
   // ── Dynamic payment joins ──
   cardId     String?
@@ -246,7 +262,7 @@ model OrderRun {
   giftCard   GiftCard? @relation(fields: [giftCardId], references: [id])
 
   // ── Execution state ──
-  status          OrderRunStatus @default(Queued)
+  status          OrderRunStatus @default(Pending)
   currentIteration Int           @default(0)
   errorMessage    String?
   cartTotal       Decimal?       @db.Decimal(12, 2)
@@ -338,7 +354,9 @@ model TrackingEntry {
   source          TrackingSource @default(Internal)
   flipkartOrderId String
   orderItemName   String?
+  quantity        Int?
   amount          Decimal?       @db.Decimal(12, 2)
+  orderPlacedDate DateTime?
   deliveryDate    DateTime?
   deliveryStatus  String?
   deliveryOtp     String?        // Delivery Verification PIN scraped from My Orders
@@ -359,6 +377,36 @@ model TrackingEntry {
 
   @@index([flipkartOrderId])
   @@index([source])
+  @@index([ownerId])
+}
+
+enum TrackingSyncStatus {
+  Queued
+  LoggingIn
+  Running
+  Success
+  Failed
+  Cancelled
+}
+
+/** One "Run" of the Orders → See All Updates scrape workflow for a single Flipkart account. */
+model TrackingSyncRun {
+  id             String             @id @default(cuid())
+  ownerId        String?
+  owner          User?              @relation("TrackingSyncOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  accountId      String
+  account        Account            @relation(fields: [accountId], references: [id])
+  period         String             // '7d' | '30d' | '90d' | 'all'
+  status         TrackingSyncStatus @default(Queued)
+  ordersScraped  Int                @default(0)
+  currentOrderId String?
+  message        String?
+  errorMessage   String?
+  otpSessionId   String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([accountId])
   @@index([ownerId])
 }
 

@@ -14,7 +14,7 @@ export interface OtpPayload {
  * delivers OTP to the waiting worker within the same process.
  */
 class OtpSessionManager extends EventEmitter {
-  private readonly TIMEOUT_MS = 120_000;
+  private readonly TIMEOUT_MS = Number(process.env.OTP_TIMEOUT_MS ?? 300_000);
 
   async createSession(accountEmail: string, orderRunId?: string | null): Promise<string> {
     const session = await prisma.otpSession.create({

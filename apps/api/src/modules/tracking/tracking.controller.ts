@@ -28,3 +28,26 @@ export const updateReturnRefund = asyncHandler(async (req: Request, res: Respons
   const result = await trackingService.updateReturnRefund(req.user!, paramId(req), req.body, res);
   if (result) res.status(result.status).json(result.body);
 });
+
+/** POST /sync — Tracking tab "Run" button: enqueue Orders -> See All Updates scrape */
+export const runSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.runTrackingSync(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});
+
+/** GET /sync — recent sync runs (for live status polling / history) */
+export const listSyncRuns = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await trackingService.listTrackingSyncRuns(req.user!));
+});
+
+/** POST /sync/:id/cancel — Stop button for one sync run */
+export const cancelSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.cancelTrackingSync(req.user!, paramId(req));
+  res.status(result.status).json(result.body);
+});
+
+/** POST /sync/cancel-all — master Stop All button */
+export const cancelAllSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.cancelAllTrackingSync(req.user!);
+  res.status(result.status).json(result.body);
+});

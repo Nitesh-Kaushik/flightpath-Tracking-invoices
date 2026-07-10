@@ -17,3 +17,8 @@ export const listAll = asyncHandler(async (_req: Request, res: Response) => {
   const result = await otpSessionsService.listAll();
   res.status(result.status).json(result.body);
 });
+
+export const submitManual = asyncHandler(async (req: Request, res: Response) => {
+  const result = await otpSessionsService.submitManual(paramId(req), req.body);
+  res.status(result.status).json(result.body);
+});

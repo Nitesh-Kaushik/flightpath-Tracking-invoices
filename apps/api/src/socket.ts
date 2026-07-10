@@ -22,3 +22,11 @@ export function broadcastNotification(payload: {
 }): void {
   ioInstance?.emit('notification', { ...payload, ts: new Date().toISOString() });
 }
+
+export function broadcastTrackingSync(
+  runId: string,
+  status: string,
+  meta?: Record<string, unknown>,
+): void {
+  ioInstance?.emit('tracking-sync:status', { runId, status, meta, ts: new Date().toISOString() });
+}
