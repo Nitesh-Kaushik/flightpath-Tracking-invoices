@@ -341,20 +341,23 @@ console.log("isLoggedIn =", loggedIn);
       await saveSession(context, account.id);
       console.log(`[${account.email}] Login successful, session saved.`);
 
- 
+      console.log(`[${account.email}] Balances saved.`);
 
-  console.log(`[${account.email}] Balances saved.`);
+      // Browser stays open — return it so the caller can keep a reference
+      return {
+        browser,
+        context,
+        page: flipkartPage,
+        account,
+      };
     } else {
-      console.log(`[${account.email}] Login may not have completed — browser left open for manual check.`);
+      console.log(`[${account.email}] Login may not have completed — closing browser.`);
+      // Close browser since login did not actually succeed
+      if (browser) {
+        try { await browser.close(); } catch { /* ignore */ }
+      }
+      return null;
     }
-
-    // Browser stays open — return it so the caller can keep a reference
-   return {
-  browser,
-  context,
-  page: flipkartPage,
-  account,
-};
 
   } catch (err) {
     console.error(`[${account.email}] Login failed:`, err instanceof Error ? err.message : String(err));
