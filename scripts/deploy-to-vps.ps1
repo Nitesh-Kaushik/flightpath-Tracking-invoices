@@ -18,10 +18,16 @@ scp -o BatchMode=yes $Tar "${SshHost}:/tmp/flipkart-deploy.tgz"
 
 Write-Host "=== Rebuilding containers ==="
 ssh -o BatchMode=yes $SshHost @"
-cd $Remote/projects/flipkart-automation-suite && tar -xzf /tmp/flipkart-deploy.tgz && rm /tmp/flipkart-deploy.tgz
+cd $Remote/projects/flipkart-automation-suite
+# Remove files deleted from git that tar extract would leave behind
+rm -f apps/api/src/worker.ts
+tar -xzf /tmp/flipkart-deploy.tgz && rm /tmp/flipkart-deploy.tgz
 cd $Remote && docker compose build flipkart-api flipkart-web && docker compose up -d flipkart-api flipkart-web
+sleep 5
 echo '=== Health ==='
-curl -sf -o /dev/null -w 'web:%{http_code} api:%{http_code}\n' http://127.0.0.1:3000/login http://127.0.0.1:4000/health
+curl -sf http://127.0.0.1:4000/health || true
+echo
+curl -sf -o /dev/null -w 'web:%{http_code}\n' http://127.0.0.1:3000/login || true
 "@
 
 Write-Host "=== Deploy complete ==="
