@@ -1,3 +1,25 @@
+/**
+ * =============================================================================
+ * FILE: automation-runner.ts
+ * PACKAGE: @flipkart/automation
+ *
+ * WHAT: Single entry point for Accounts login + Gift Card add flows.
+ * CALLED BY:
+ *   - POST /api/accounts/login          → AutomationAction.LOGIN (background)
+ *   - POST /api/gift-cards/run-automation → AutomationAction.ADD_GIFT_CARD
+ *   - BullMQ supercoin-refresh worker   → AutomationAction.LOGIN (re-login + scrape)
+ *
+ * LOGIN flow:
+ *   1. loginFlipkartAccounts() — sequential, one Chrome window per account
+ *   2. Webmail OTP extraction (account password)
+ *   3. Save storageState on success
+ *   4. Scrape SuperCoin + Wallet from the open page → save to DB
+ *   5. Browser stays open (caller / operator closes manually)
+ *
+ * ADD_GIFT_CARD flow:
+ *   login → redeemGiftCards on page → scrape balances
+ * =============================================================================
+ */
 import type { Account } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
 import { loginFlipkartAccounts, type AccountLoginResult, type LoginSession } from './flipkart-account-login';

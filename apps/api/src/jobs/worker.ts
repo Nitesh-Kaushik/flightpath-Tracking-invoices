@@ -82,13 +82,14 @@ export async function startWorker(): Promise<void> {
   console.log(`Order worker started with concurrency=${concurrency}`);
 
   /**
-   * SuperCoins & Wallet balance worker.
+   * SuperCoins & Wallet balance worker (Ritik PR #31).
    *
    * Triggered by POST /api/accounts/refresh-balances → supercoin-queue.ts
    * Requires: Redis + API started with --worker flag
    *
-   * Uses FlipkartAccountBalanceScraper (alias FlipkartSuperCoinScraper) which
-   * reads Account.storageState from Accounts-tab login — cannot scrape without it.
+   * Current design: runAutomation(LOGIN) re-logs in via webmail OTP, then scrapes
+   * SuperCoin + Wallet from the open page. Requires prior storageState as a gate
+   * ("must have logged in at least once" from Accounts tab).
    */
   const supercoinWorker = new Worker(
     'supercoin-refresh',
@@ -97,7 +98,7 @@ export async function startWorker(): Promise<void> {
       if (!account) throw new Error(`Account ${job.data.accountId} not found`);
       if (!account.storageState) throw new Error(`Account ${account.email} has no saved session — log in first`);
 
-      // This will login the account if needed and scrape SuperCoin + Wallet balances
+      // Re-login + scrape (not storageState-only scrape)
       const result = await runAutomation({
         accounts: [account],
         action: AutomationAction.LOGIN,

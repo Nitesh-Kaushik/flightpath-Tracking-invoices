@@ -1,6 +1,6 @@
-# Team guide — Workspace tabs (Accounts, Coupons, SuperCoins)
+# Team guide — Workspace tabs (Accounts, Coupons, SuperCoins, Gift Cards)
 
-**Read this before asking the lead.** Answers to the most common questions.
+**Read this before asking the lead.** Updated after Ritik PR #31 (July 2026).
 
 ---
 
@@ -11,65 +11,94 @@
 | Flipkart Accounts | `/workspace/accounts` | `features/workspace/accounts/` | `apps/api/src/modules/accounts/` |
 | Coupons | `/workspace/coupons` | `features/workspace/coupons/` | `apps/api/src/modules/coupons/` |
 | SuperCoins & Wallet balance | `/workspace/supercoins` | `features/workspace/supercoins/` | `apps/api/src/modules/accounts/` (balances) |
+| Cards | `/management/cards` | `app/management/cards/page.tsx` | `apps/api/src/modules/cards/` |
+| Gift Cards | `/management/gift-cards` | `app/management/gift-cards/page.tsx` | `apps/api/src/modules/gift-cards/` |
 
-**Rule:** `app/workspace/*/page.tsx` is only 3 lines — do NOT put logic there. Edit the matching `features/workspace/<tab>/` folder.
-
----
-
-## 2. Flipkart Accounts tab — how login works
-
-1. User clicks **Login** / **Login All** / **Login Selected** in the UI.
-2. UI calls `POST /api/accounts/login` with `{ accountIds: [...] }` (max **30** ids).
-3. API runs Playwright in `packages/automation/src/flipkart-account-login.ts`.
-4. Each account gets its **own Chrome profile** in `%TEMP%/flipkart-login-profiles/<accountId>`.
-5. OTP comes from **SMS OTP Platform / APK** (`otpSessionManager`).
-6. On success, **storageState** (cookies/session) is saved on the `Account` row in Postgres.
-7. That saved session is used later for **SuperCoins & Wallet** scrape and **checkout**.
-
-**If login fails:** check Chrome installed, API running, OTP APK forwarding, captcha in browser window.
+**Rule:** `app/workspace/*/page.tsx` is only a thin re-export — do NOT put logic there.
 
 ---
 
-## 3. SuperCoins & Wallet tab — why balances are empty
+## 2. Flipkart Accounts — how login works (Ritik update)
 
-Balances are **NOT typed manually**. They are scraped from Flipkart after login.
+### Flow
 
-**Required order:**
-1. Go to **Flipkart Accounts** tab → **Login** the account(s) first.
-2. Go to **SuperCoins & Wallet balance** tab → **Refresh balances**.
-3. Wait for background worker (API must run with `--worker` flag locally).
+1. User clicks **Login** / **Login All** / **Login Selected**.
+2. UI calls `POST /api/accounts/login` with `{ accountIds: [...] }` (max **30**).
+3. API returns **immediately** (`started: N`) — login runs in the **background** (fire-and-forget) so the HTTP request does not time out.
+4. API calls `runAutomation({ action: LOGIN })` in `packages/automation/src/automation-runner.ts`.
+5. Accounts are processed **one after another** (sequential), each in its **own Chrome window**.
+6. OTP is taken from **webmail** (email inbox login with account password) — not SMS APK for this path.
+7. On success:
+   - `storageState` is saved on the Account row
+   - SuperCoin + Wallet balances are scraped from the open browser page and saved
+   - Browser **stays open** (close manually if needed)
+8. UI alert says “Login started…” — refresh the Accounts / SuperCoins table later to see status and balances.
 
-**Session column:**
-- `Logged in` = storageState exists → refresh will work.
-- `Not logged in` = go back to Accounts tab and login first.
+### Buttons
+
+| Button | What it logs in |
+|--------|-----------------|
+| Row **Login** | That one account |
+| **Login Selected** | All checked accounts (any page) |
+| **Login All** | Accounts on the **current page only** (max 30) |
+
+### If login fails
+
+- Chrome installed on the machine running the API
+- Account has a decryptable password
+- Webmail OTP extraction works for that email
+- Captcha / Flipkart UI changes in the browser window
+- API must be running (`npm run dev -w @flipkart/api -- --worker`)
+
+### Limits
+
+| Limit | Value |
+|-------|-------|
+| Max ids per login request | 30 |
+| Retries per account | **1** (`MAX_LOGIN_ATTEMPTS`) |
+| Parallel browsers | **No** — sequential only |
 
 ---
 
-## 4. Coupons tab
+## 3. SuperCoins & Wallet tab
 
-- Only **promo codes** mapped to account email.
-- SuperCoins were **removed** from this tab (they live on SuperCoins & Wallet tab).
-- Import CSV columns: `coupon`, `account` (email).
+Balances are scraped automatically **after a successful Accounts login**.
+
+You can also click **Refresh balances** on this tab:
+
+1. Requires `storageState` (account must have logged in at least once).
+2. Worker runs `runAutomation(LOGIN)` again → re-login + scrape (heavier than old session-only scrape).
+3. Needs Redis + API with `--worker`.
+
+**Session column:** `Logged in` = storageState exists.
 
 ---
 
-## 5. CSV import (Accounts)
+## 4. Gift Cards (Ritik)
 
-Download **CSV Template** button → fill rows → **Import CSV**.
+1. Select Flipkart **account** (search box).
+2. Checkbox gift cards → **Run**.
+3. Calls `POST /api/gift-cards/run-automation` → `runAutomation(ADD_GIFT_CARD)`:
+   - login account → add cards on Flipkart → scrape balances.
+
+---
+
+## 5. Coupons tab
+
+- Promo codes mapped to account email only.
+- SuperCoins are **not** on this tab.
+
+CSV: `coupon`, `account` (email).
+
+---
+
+## 6. CSV import (Accounts)
 
 Columns: `email`, `domain_email`, `gmail`, `mobile`, `otp_key`, `password`, `account_type`, `url`, `proxy_url`, `manual_otp`
 
-Sample file: `docs/samples/sample_accounts.csv`
+Default account type in import mapping: **Webmail**.
 
----
-
-## 6. Limits (do not change without lead approval)
-
-| Limit | Value | Where enforced |
-|-------|-------|----------------|
-| Accounts per page | 30 | `ACCOUNTS_PAGE_SIZE` in types.ts |
-| Login batch size | 30 | API `LoginAccountsSchema`, automation `MAX_BATCH_SIZE` |
-| Retry attempts | 3 | `retry.ts`, `flipkart-account-login.ts`, `retry-fetch.ts` |
+Sample: `docs/samples/sample_accounts.csv`
 
 ---
 
@@ -77,58 +106,47 @@ Sample file: `docs/samples/sample_accounts.csv`
 
 ```powershell
 cd flipkart-automation-suite
-docker compose up -d postgres redis   # Redis 5+ required for worker
+git pull origin main
+docker compose up -d postgres redis
 npm ci
 npm run build -w @flipkart/database
 
-# Terminal 1 — API + worker (needed for balance refresh)
+# Terminal 1 — API + worker (login + gift cards + balance refresh)
 npm run dev -w @flipkart/api -- --worker
 
 # Terminal 2 — Web UI
 npm run dev -w @flipkart/web
 ```
 
-Open http://localhost:3000 — login `admin@flipkart-suite.local` / `Admin@12345`
+Open http://localhost:3000 — `admin@flipkart-suite.local` / `Admin@12345`
 
 ---
 
 ## 8. Git workflow
 
-- Branch from `main`: e.g. `feature/accounts-tab-crud`
-- Never push to `main` directly — use `team/PUSH.bat` or open PR
-- Assign reviewer: @virrdhiman
+- Branch: `feature/T00X-short-description`
+- Commit: `T00X: What you did`
+- `team\PUSH.bat` → PR → assign @virrdhiman
+- Never push to `main`
 
 ---
 
-## 9. File map (Accounts feature)
+## 9. File map
+
+### Accounts UI
 
 ```
 features/workspace/accounts/
-  types.ts              — TypeScript types + PAGE_SIZE constant
-  use-accounts-page.ts  — All state + API calls (load, import, login, delete)
-  AccountsPageView.tsx  — Layout: header + toolbar + table + pagination
-  AccountsToolbar.tsx   — CSV template, import, export, Login All/Selected buttons
-  AccountsTable.tsx     — Checkbox column + row Login button
-  AccountCreateModal.tsx — "New Account" form
-  index.ts              — Exports for route page
+  types.ts, use-accounts-page.ts, AccountsPageView.tsx
+  AccountsToolbar.tsx, AccountsTable.tsx, AccountCreateModal.tsx
 ```
 
-API layer (same feature, backend):
-
-```
-apps/api/src/modules/accounts/
-  accounts.routes.ts     — URL → controller mapping
-  accounts.controller.ts — HTTP in/out only
-  accounts.service.ts    — Business rules
-  accounts.repository.ts — Database queries
-  accounts.validators.ts — Request body validation (Zod)
-```
-
-Automation (Playwright):
+### Automation (shared)
 
 ```
 packages/automation/src/
-  flipkart-account-login.ts   — Login button flow
-  account-balance-scraper.ts  — SuperCoin + wallet scrape
-  retry.ts                    — 3-attempt retry helper
+  automation-runner.ts        — LOGIN + ADD_GIFT_CARD orchestrator
+  flipkart-account-login.ts   — sequential webmail OTP login
+  account-balance-scraper.ts  — scrape from open Playwright page
+  flipkart-giftcard-add.ts    — add gift cards on Flipkart
 ```

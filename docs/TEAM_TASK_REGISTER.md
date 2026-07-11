@@ -28,7 +28,7 @@ team\PUSH.bat
 
 | ID | GitHub Issue | Owner | Module | URL | Status |
 |----|--------------|-------|--------|-----|--------|
-| T001 | [#17](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/17) | Ritik | Flipkart Accounts | `/workspace/accounts` | Done — maintain |
+| T001 | [#17](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/17) | Ritik | Flipkart Accounts | `/workspace/accounts` | **Shipped (PR #31)** — async sequential webmail login |
 | T002 | [#18](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/18) | Vishal | Checkout | `/workspace/checkout` | In progress |
 | T003 | [#19](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/19) | Vishal | Processing Orders | `/workspace/processing` | Basic UI |
 | T004 | [#20](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/20) | Garima | Offers | *(new — extend checkout)* | Not started |
@@ -36,11 +36,11 @@ team\PUSH.bat
 | T006 | [#22](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/22) | Nitesh | Invoices | `/management/invoices` + `/workspace/invoice-orders` | Basic |
 | T007 | [#23](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/23) | Nitesh | Architecture | `docs/`, `knowledge-base/` | Ongoing |
 | T008 | [#24](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/24) | Nitesh | Leadership | GitHub / sprint | Ongoing |
-| T009 | [#25](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/25) | Ritik | Cards | `/management/cards` | Basic CRUD |
-| T010 | [#26](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/26) | Ritik | Gift Cards | `/management/gift-cards` | Automation WIP |
+| T009 | [#25](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/25) | Ritik | Cards | `/management/cards` | **Shipped (PR #31)** — bank dropdown |
+| T010 | [#26](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/26) | Ritik | Gift Cards | `/management/gift-cards` | **Shipped (PR #31)** — Run automation |
 | T011 | [#27](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/27) | Ritik | Coupons | `/workspace/coupons` | Done — maintain |
-| T012 | [#28](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/28) | Ritik | Wallet | `/workspace/supercoins` | Done — scraper |
-| T013 | [#29](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/29) | Ritik | Super Coins | `/workspace/supercoins` | Done — scraper |
+| T012 | [#28](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/28) | Ritik | Wallet | `/workspace/supercoins` | **Shipped (PR #31)** — scrape after login |
+| T013 | [#29](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/29) | Ritik | Super Coins | `/workspace/supercoins` | **Shipped (PR #31)** — scrape after login |
 | T014 | [#30](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/30) | Garima | Optimisation & stock check | `/management/inventory` | Basic |
 
 ---

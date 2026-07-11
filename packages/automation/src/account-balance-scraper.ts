@@ -1,3 +1,18 @@
+/**
+ * =============================================================================
+ * FILE: account-balance-scraper.ts
+ * PACKAGE: @flipkart/automation
+ *
+ * WHAT: Scrapes SuperCoin count + Flipkart wallet from an OPEN Playwright page.
+ * CALLED BY: automation-runner.ts after successful login / gift-card add.
+ *
+ * NOTE (Ritik PR #31): Does NOT launch its own browser or load storageState.
+ * Caller must pass a logged-in Page from LoginSession.
+ *
+ * URLs: /supercoin and /account/wallet
+ * Alias: FlipkartSuperCoinScraper (backward compatible export)
+ * =============================================================================
+ */
 import type { Page } from "playwright";
 
 const SUPERCOIN_URL = "https://www.flipkart.com/supercoin";

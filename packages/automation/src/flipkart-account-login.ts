@@ -3,22 +3,27 @@
  * FILE: flipkart-account-login.ts
  * PACKAGE: @flipkart/automation
  *
- * WHAT: Playwright automation for Flipkart Accounts tab "Login" buttons.
- * CALLED BY: accounts.service.loginAccounts() → POST /api/accounts/login
+ * WHAT: Playwright login for Flipkart Accounts tab (Ritik PR #31 design).
+ * CALLED BY: automation-runner.ts → runAutomation(LOGIN | ADD_GIFT_CARD)
+ *            (API: POST /api/accounts/login starts this in the background)
  *
  * HOW IT WORKS:
- *   1. Each account gets isolated Chrome profile in %TEMP%/flipkart-login-profiles/<id>
- *   2. Opens Flipkart, enters email/password, waits for OTP (APK or manual)
- *   3. On success saves storageState JSON to Account row in Postgres
- *   4. That session is reused by account-balance-scraper.ts and checkout bot
+ *   1. Accounts run SEQUENTIALLY (one Chrome window at a time)
+ *   2. Opens Flipkart login → Request OTP
+ *   3. Opens webmail tab, logs in with account password, extracts OTP
+ *   4. Enters OTP on Flipkart → saves storageState to Postgres
+ *   5. Returns open LoginSession (browser stays open) for balance scrape / gift cards
  *
  * LIMITS:
- *   MAX_BATCH_SIZE = 30     (parallel logins per request)
- *   MAX_LOGIN_ATTEMPTS = 3    (retries per account on failure)
+ *   MAX_BATCH_SIZE = 30
+ *   MAX_LOGIN_ATTEMPTS = 1  (no multi-retry in current design)
  *
  * TEAM FAQ:
- *   Q: Login opens browser but hangs?
- *   A: Check OTP APK / manual_otp flag / captcha in Chrome window on API server.
+ *   Q: Alert says "started" but nothing happens?
+ *   A: Watch the API terminal + Chrome windows. Login is async; refresh UI later.
+ *
+ *   Q: OTP fails?
+ *   A: Password must decrypt; webmail must be reachable; Flipkart UI selectors may change.
  *
  *   Q: Where is Chrome path set?
  *   A: CHROME_EXECUTABLE_PATH env or auto-detect Windows/Linux paths below.
@@ -32,11 +37,9 @@ import type { Account } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
 import { decryptAccountPassword } from './crypto';
 
-// adding code for scarpping of supercoin->
-// import { FlipkartAccountBalanceScraper } from './account-balance-scraper';
 chromium.use(StealthPlugin());
 
-/** Per-account retry limit (1 attempt only). */
+/** Per-account retry limit (Ritik: 1 attempt only). */
 const MAX_LOGIN_ATTEMPTS = 1;
 /** UI pagination and API LoginAccountsSchema both enforce 30 per batch. */
 const MAX_BATCH_SIZE = 30;
@@ -371,8 +374,8 @@ console.log("isLoggedIn =", loggedIn);
 
 /**
  * Log in one Flipkart account using webmail-based OTP extraction.
- * Decrypts the stored password, retries up to 3 times on failure.
- * Browser stays open after successful login.
+ * Decrypts the stored password; MAX_LOGIN_ATTEMPTS = 1.
+ * Browser stays open after successful login (returned as session).
  */
 export async function loginFlipkartAccount(account: Account): Promise<AccountLoginResult> {
   // Decrypt the stored password (handles both plaintext and encrypted)

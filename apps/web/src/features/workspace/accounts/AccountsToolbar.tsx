@@ -5,17 +5,12 @@
  * FILE: AccountsToolbar.tsx
  * TAB:  Flipkart Accounts
  *
- * WHAT: Button row above the accounts table.
- *
  * BUTTONS:
- *   CSV Template    → GET /api/accounts/import-template
- *   Import CSV      → parses file in use-accounts-page, POST /api/accounts/import
- *   Export Excel    → GET /api/accounts/export
- *   Sync OTP keys   → POST /api/accounts/sync-otp-keys (needs OTP_PLATFORM_URL in .env)
- *   Login All       → logs in every account on CURRENT PAGE (max 30)
- *   Login Selected  → logs in checked rows on current page only
+ *   CSV Template / Import / Export / Sync OTP keys
+ *   Login All      → current PAGE only (max 30) — Ritik design
+ *   Login Selected → all checked rows across pages
  *
- * TEAM: Add new toolbar buttons here; wire handlers via props from use-accounts-page.ts
+ * Login is async: API returns "started"; Chrome opens on API host sequentially.
  * =============================================================================
  */
 import { Upload, Download, LogIn, FileDown } from 'lucide-react';

@@ -1,14 +1,16 @@
 /**
  * =============================================================================
- * MODULE: accounts — business logic
+ * MODULE: accounts — business logic (updated Ritik PR #31)
  *
- * Login flow:
- *   loginAccounts() → loginFlipkartAccounts() in packages/automation
- *   → saves Account.storageState + lastLoginAt
+ * Login flow (async):
+ *   loginAccounts() → fire-and-forget runAutomation(LOGIN)
+ *   → sequential webmail OTP login → storageState + SuperCoin/Wallet scrape
+ *   → HTTP returns immediately with { started, message }
  *
  * Balance flow (SuperCoins tab):
  *   listAccountBalances() → hasSession boolean (never returns raw storageState)
- *   refreshAccountBalances() → enqueueSupercoinRefresh() → worker.ts scrapes
+ *   refreshAccountBalances() → enqueueSupercoinRefresh()
+ *   → worker runs runAutomation(LOGIN) again (re-login + scrape)
  *
  * Passwords: encrypted via encryptAccountPassword; never returned in list/export.
  * =============================================================================
@@ -160,15 +162,14 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
     const foundIds = new Set(accounts.map((a) => a.id));
     const missing = accountIds.filter((id) => !foundIds.has(id));
 
-    // Run login in the background (fire-and-forget) to avoid HTTP timeout.
-    // Each account login takes 30-60s due to webmail OTP extraction.
-    // Results are saved to DB (status, lastLoginAt) — frontend can refresh to see them.
- runAutomation({
-    accounts,
-    action: AutomationAction.LOGIN,
-}).catch((err) => {
-    console.error("[Automation Runner]", err);
-});
+    // Fire-and-forget: each account can take 30–60s (webmail OTP). Avoid HTTP timeout.
+    // Results land in DB (storageState, balances, status) — UI should refresh later.
+    runAutomation({
+      accounts,
+      action: AutomationAction.LOGIN,
+    }).catch((err) => {
+      console.error('[Automation Runner]', err);
+    });
 
     return {
       status: 200 as const,

@@ -184,8 +184,10 @@ export function useAccountsPage() {
   }
 
   /**
-   * Trigger Flipkart login for 1–30 account ids.
-   * Opens Chrome via Playwright on the API server — can take minutes for large batches.
+   * Start Flipkart login for 1–30 account ids (Ritik async design).
+   * API returns immediately; Chrome opens on the API machine sequentially.
+   * Alert = "started" — refresh table later for status / balances.
+   * Login Selected = all checked rows; Login All = current page only.
    */
   async function runLogin(accountIds: string[], label: string) {
     if (accountIds.length === 0) {

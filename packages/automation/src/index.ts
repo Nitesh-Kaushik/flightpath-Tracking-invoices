@@ -1,10 +1,11 @@
 /**
  * @flipkart/automation — Playwright bots and helpers.
  *
- * Accounts tab exports:
- *   loginFlipkartAccount / loginFlipkartAccounts  → flipkart-account-login.ts
- *   FlipkartAccountBalanceScraper                 → account-balance-scraper.ts
- *   withRetry                                     → retry.ts
+ * Accounts / Gift Cards (Ritik PR #31):
+ *   runAutomation / AutomationAction     → automation-runner.ts (main entry)
+ *   loginFlipkartAccount(s)              → flipkart-account-login.ts (webmail OTP, sequential)
+ *   FlipkartAccountBalanceScraper        → account-balance-scraper.ts (from open page)
+ *   redeemGiftCards                      → flipkart-giftcard-add.ts
  *
  * Team guide: apps/web/src/features/workspace/TEAM_GUIDE.md
  */
