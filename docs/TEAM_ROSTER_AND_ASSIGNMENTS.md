@@ -44,32 +44,32 @@ Everything runs from **GitHub `main`** — not from the lead’s laptop.
 
 Track progress in [TEAM_TASK_REGISTER.md](./TEAM_TASK_REGISTER.md) and GitHub Issues:
 
-| Task | Issue | Assignee | Module |
-|------|-------|----------|--------|
-| T001 | [#17](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/17) | Ritik | Flipkart Accounts |
-| T002 | [#18](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/18) | Vishal | Checkout |
-| T003 | [#19](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/19) | Vishal | Processing |
-| T004 | [#20](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/20) | Garima | Offers |
-| T005 | [#21](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/21) | Nitesh | Order Tracking |
-| T006 | [#22](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/22) | Nitesh | Invoices |
-| T007 | [#23](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/23) | Nitesh | Architecture |
-| T008 | [#24](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/24) | Nitesh | Leadership |
-| T009 | [#25](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/25) | Ritik | Cards |
-| T010 | [#26](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/26) | Ritik | Gift Cards |
-| T011 | [#27](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/27) | Ritik | Coupons |
-| T012 | [#28](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/28) | Ritik | Wallet |
-| T013 | [#29](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/29) | Ritik | Super Coins |
-| T014 | [#30](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/30) | Garima | Stock / optimisation |
+| Task | Issue | Assignee | Module | Status |
+|------|-------|----------|--------|--------|
+| T001 | [#17](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/17) | Ritik | Flipkart Accounts | ✅ COMPLETED |
+| T002 | [#18](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/18) | Vishal | Checkout | Open |
+| T003 | [#19](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/19) | Vishal | Processing | Open |
+| T004 | [#20](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/20) | Garima | Offers | Open |
+| T005 | [#21](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/21) | Nitesh | Order Tracking | Open |
+| T006 | [#22](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/22) | Nitesh | Invoices | Open |
+| T007 | [#23](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/23) | Nitesh | Architecture | Open |
+| T008 | [#24](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/24) | Nitesh | Leadership | Open |
+| T009 | [#25](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/25) | Ritik | Cards | ✅ COMPLETED |
+| T010 | [#26](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/26) | Ritik | Gift Cards | ✅ COMPLETED |
+| T011 | [#27](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/27) | Ritik | Coupons | ✅ COMPLETED |
+| T012 | [#28](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/28) | Ritik | Wallet | ✅ COMPLETED |
+| T013 | [#29](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/29) | Ritik | Super Coins | ✅ COMPLETED |
+| T014 | [#30](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/30) | Garima | Stock / optimisation | Open |
 
-### Legacy issues (close when T00x verified)
+### Legacy issues (closed 2026-07-11)
 
-| Old issue | Replaced by |
-|-----------|-------------|
-| [#4](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/4) | T001 |
-| [#1](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/1) | T013 |
-| [#2](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/2) | T005 |
-| [#3](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/3) | T002 |
-| [#5](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/5) | T011 + T013 |
+| Old issue | Replaced by | Status |
+|-----------|-------------|--------|
+| [#4](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/4) | T001 | ✅ Closed |
+| [#1](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/1) | T013 | ✅ Closed |
+| [#2](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/2) | T005 | Still open (Nitesh) |
+| [#3](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/3) | T002 | Still open (Vishal) |
+| [#5](https://github.com/FlightPath-Infogain/flipkart-automation-suite/issues/5) | T011 + T013 | ✅ Closed |
 
 Labels: `automation` / `platform` / `scrapers` / `sprint-1`
 

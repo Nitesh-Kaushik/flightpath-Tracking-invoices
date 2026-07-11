@@ -27,7 +27,7 @@ WHEN FINISHED CODING:
   2. Create Pull Request -> assign @virrdhiman
 
 YOUR TASKS (see docs/TEAM_TASK_REGISTER.md):
-  Ritik   -> T001,T009-T013  issues #17,#25-29
+  Ritik   -> T001,T009-T013  COMPLETED (issues closed, PR #31)
   Vishal  -> T002,T003      issues #18,#19
   Garima  -> T004,T014      issues #20,#30
   Nitesh  -> T005-T008      issues #21-24
