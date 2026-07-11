@@ -19,6 +19,9 @@ interface CrudTableProps<T extends { id: string }> {
   onDelete?: (id: string) => Promise<void>;
   onCreate?: () => void;
   createLabel?: string;
+
+  selectedIds?: string[];
+onSelectedIdsChange?: (ids: string[]) => void;
 }
 
 export function CrudTable<T extends { id: string }>({
@@ -31,6 +34,8 @@ export function CrudTable<T extends { id: string }>({
   onDelete,
   onCreate,
   createLabel = 'New',
+  selectedIds = [],
+  onSelectedIdsChange,
 }: CrudTableProps<T>) {
   const [deleting, setDeleting] = useState<string | null>(null);
 
@@ -58,14 +63,37 @@ export function CrudTable<T extends { id: string }>({
 
       <div className="rounded-xl border border-[var(--border)] overflow-hidden">
         <table className="w-full text-sm">
-          <thead className="bg-[var(--surface)] text-gray-400 text-left">
-            <tr>
-              {columns.map((c) => (
-                <th key={String(c.key)} className="p-3">{c.label}</th>
-              ))}
-              {onDelete && <th className="p-3 w-16" />}
-            </tr>
-          </thead>
+        <thead className="bg-[var(--surface)] text-gray-400 text-left">
+  <tr>
+
+    {onSelectedIdsChange && (
+      <th className="p-3 w-10">
+        <input
+          type="checkbox"
+          checked={
+            rows.length > 0 &&
+            selectedIds.length === rows.length
+          }
+          onChange={(e) => {
+            if (e.target.checked) {
+              onSelectedIdsChange(rows.map((r) => r.id));
+            } else {
+              onSelectedIdsChange([]);
+            }
+          }}
+        />
+      </th>
+    )}
+
+    {columns.map((c) => (
+      <th key={String(c.key)} className="p-3">
+        {c.label}
+      </th>
+    ))}
+
+    {onDelete && <th className="p-3 w-16" />}
+  </tr>
+</thead>
           <tbody>
             {loading ? (
               <tr><td colSpan={columns.length + 1} className="p-6 text-center text-gray-500">Loading…</td></tr>
@@ -74,6 +102,23 @@ export function CrudTable<T extends { id: string }>({
             ) : (
               rows.map((row) => (
                 <tr key={row.id} className="border-t border-[var(--border)]">
+                  {onSelectedIdsChange && (
+  <td className="p-3">
+    <input
+      type="checkbox"
+      checked={selectedIds.includes(row.id)}
+      onChange={(e) => {
+        if (e.target.checked) {
+          onSelectedIdsChange([...selectedIds, row.id]);
+        } else {
+          onSelectedIdsChange(
+            selectedIds.filter((id) => id !== row.id)
+          );
+        }
+      }}
+    />
+  </td>
+)}
                   {columns.map((c) => (
                     <td key={String(c.key)} className="p-3">
                       {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key as string] ?? '—')}

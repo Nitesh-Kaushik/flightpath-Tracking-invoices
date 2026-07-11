@@ -53,8 +53,8 @@ export function AccountsPageView() {
       <AccountsToolbar
         fileRef={s.fileRef}
         bulkLogging={s.bulkLogging}
-        pageIds={s.pageIds}
-        selectedOnPageCount={s.selectedOnPageCount}
+        allCount={s.rows.length}
+        selectedCount={s.selectedCount}
         onDownloadTemplate={s.downloadTemplate}
         onFileChange={s.handleFile}
         onSyncOtpKeys={s.syncOtpKeys}

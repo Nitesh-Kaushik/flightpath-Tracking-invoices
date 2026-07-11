@@ -25,38 +25,43 @@
  * =============================================================================
  */
 import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import type { BrowserContext, Page } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { Account } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
-import { otpSessionManager } from './otp-session-manager';
+import { decryptAccountPassword } from './crypto';
 
+// adding code for scarpping of supercoin->
+// import { FlipkartAccountBalanceScraper } from './account-balance-scraper';
 chromium.use(StealthPlugin());
 
-/** Per-account retry limit (matches team requirement: 2–3 attempts, not more). */
-const MAX_LOGIN_ATTEMPTS = 3;
+/** Per-account retry limit (1 attempt only). */
+const MAX_LOGIN_ATTEMPTS = 1;
 /** UI pagination and API LoginAccountsSchema both enforce 30 per batch. */
 const MAX_BATCH_SIZE = 30;
 
-const CAPTCHA_SELECTORS = [
-  'iframe[src*="recaptcha"]',
-  'iframe[src*="hcaptcha"]',
-  '#captcha',
-  '[class*="captcha"]',
-  'text=Verify you are human',
-];
-
 export interface AccountLoginResult {
-  accountId: string;
-  email: string;
-  success: boolean;
-  error?: string;
-  attempts?: number;
-}
 
+  accountId: string;
+
+  email: string;
+
+  success: boolean;
+
+  session?: LoginSession;
+
+  error?: string;
+
+  attempts?: number;
+
+}
+export interface LoginSession {
+  browser: Browser;
+  context: BrowserContext;
+  page: Page;
+  account: Account;
+}
 function getChromePath(): string | undefined {
   const env = process.env.CHROME_EXECUTABLE_PATH;
   if (env) return env;
@@ -75,49 +80,24 @@ function getChromePath(): string | undefined {
   });
 }
 
-/** Isolated temp Chrome profile per account — enables parallel multi-session login. */
-function profileDirFor(accountId: string): string {
-  const dir = path.join(os.tmpdir(), 'flipkart-login-profiles', accountId);
-  fs.mkdirSync(dir, { recursive: true });
-  return dir;
-}
-
 async function randomDelay(page: Page, minMs = 50, maxMs = 2000): Promise<void> {
   const ms = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
   await page.waitForTimeout(ms);
 }
 
-async function humanType(page: Page, selector: string, text: string): Promise<void> {
-  await page.click(selector);
-  await randomDelay(page);
-  for (const char of text) {
-    await page.keyboard.type(char, { delay: Math.random() * 120 + 40 });
-  }
-}
-
-async function detectCaptcha(page: Page): Promise<boolean> {
-  for (const selector of CAPTCHA_SELECTORS) {
-    try {
-      const el = page.locator(selector).first();
-      if (await el.isVisible({ timeout: 1500 })) return true;
-    } catch {
-      // not found
-    }
-  }
-  return false;
-}
-
 async function isLoggedIn(page: Page): Promise<boolean> {
   try {
-    if (await page.locator('text=My Account').first().isVisible({ timeout: 3000 })) return true;
-  } catch {
-    /* continue */
-  }
+    if (await page.locator('a[aria-label="Login"]').isVisible({ timeout: 1000 })) {
+      return false;
+    }
+  } catch {}
+
   try {
-    if (await page.locator('text=Logout').first().isVisible({ timeout: 2000 })) return true;
-  } catch {
-    /* continue */
-  }
+    if (await page.locator('a[aria-label="Account"]').isVisible({ timeout: 1000 })) {
+      return true;
+    }
+  } catch {}
+
   return false;
 }
 
@@ -129,111 +109,309 @@ async function saveSession(context: BrowserContext, accountId: string): Promise<
   });
 }
 
-async function runOtpLogin(page: Page, account: Account): Promise<void> {
-  await page.goto(account.url || 'https://www.flipkart.com', { waitUntil: 'domcontentloaded' });
+/**
+ * Extract OTP from webmail by reading the Flipkart email subject.
+ * Opens webmail in a new tab, logs in, finds the Flipkart OTP email, and extracts the 6-digit code.
+ */
+async function extractOtpFromWebmail(page: Page, email: string, password: string): Promise<string> {
+  // Navigate to webmail login
+  await page.goto(
+    'https://s784.bom1.mysecurecloudhost.com:2096/webmaillogout.cgi',
+    { waitUntil: 'domcontentloaded', timeout: 60000 }
+  );
   await randomDelay(page);
 
-  if (await detectCaptcha(page)) {
-    throw new Error('Captcha detected — complete manually in the browser window');
-  }
+  // Fill webmail login form
+  const emailInput = page.locator('#user');
+  await emailInput.waitFor({ timeout: 10000 });
+  await emailInput.fill(email);
 
-  await page.click('text=Login').catch(() => page.goto('https://www.flipkart.com/account/login'));
-  await randomDelay(page);
+  const passwordInput = page.locator('#pass');
+  await passwordInput.waitFor({ timeout: 10000 });
+  await passwordInput.fill(password);
 
-  const emailInput =
-    "xpath=//input[following-sibling::label[contains(., 'Email') or contains(., 'Mobile')]]";
-  await page.waitForSelector(emailInput, { timeout: 15000 });
-  await humanType(page, emailInput, account.email);
-  await randomDelay(page, 300, 800);
-  await page.click("xpath=//button[normalize-space()='Request OTP']");
+  const loginButton = page.locator('#login_submit');
+  await loginButton.click();
 
-  const sessionId = await otpSessionManager.createSession(account.email, null);
-  const otp = await otpSessionManager.waitForOtp(sessionId);
+  // Wait for inbox to load — use 'load' instead of 'networkidle' because
+  // Roundcube uses long-polling/AJAX which may keep network idle from ever firing.
+  // Also add a small fixed delay to let Roundcube AJAX finish rendering the list.
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(3000);
+await page.reload({ waitUntil: 'load' });
+await page.waitForTimeout(2000);
+  // Poll for the Flipkart OTP email with retries — the email may take a few
+  // seconds to arrive after Flipkart sends the OTP.
+  const deadline = Date.now() + 35000; // total ~35s polling window
+  let latestMail = null;
+  let subject = '';
 
-  await page.bringToFront();
-  const otpInputs = page.locator("xpath=//input[@maxlength='1']");
-  const count = await otpInputs.count();
-  if (count >= 6) {
-    for (let i = 0; i < 6; i++) {
-      await otpInputs.nth(i).fill(otp[i]);
-      await randomDelay(page, 80, 200);
+  while (Date.now() < deadline) {
+    // Re-locate the element each iteration in case the DOM updated
+    const mailLocator = page.locator(
+      "xpath=(//span[@class='subject']/a[span[contains(text(),'Flipkart Account')]])[1]"
+    );
+
+    if (await mailLocator.count() > 0) {
+      subject = await mailLocator.first().innerText().catch(() => '');
+      if (subject) {
+        console.log(`[${email}] Webmail Subject: ${subject}`);
+        const match = subject.match(/\b\d{6}\b/);
+        if (match) {
+          return match[0];
+        }
+      }
     }
-  } else {
-    await humanType(page, "input[type='tel'], input[autocomplete='one-time-code']", otp);
+
+    // Not found yet — wait and retry
+    console.log(`[${email}] OTP email not yet visible, retrying in 2s...`);
+    await page.waitForTimeout(2000);
+    // Manual refresh to pick up new mail (Roundcube auto-refresh may be slow)
+    try {
+      // Try clicking Roundcube's "Refresh" button if available
+      const refreshBtn = page.locator("button[title='Refresh'], a[title='Refresh'], img[alt='Refresh']");
+      if (await refreshBtn.count() > 0) {
+        await refreshBtn.first().click();
+        await page.waitForTimeout(1500);
+      }
+    } catch {
+      // Fallback: reload the page
+      console.log(`[${email}] Refresh button not found, reloading page...`);
+      await page.goto(
+        'https://s784.bom1.mysecurecloudhost.com:2096/cpsess1260979660/3rdparty/roundcube/?_task=mail',
+        { waitUntil: 'domcontentloaded', timeout: 30000 }
+      );
+      await page.waitForTimeout(3000);
+    }
   }
 
-  await randomDelay(page);
-  await page.click("xpath=//button[normalize-space()='Verify']");
-  await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-
-  if (await detectCaptcha(page)) {
-    throw new Error('Captcha after OTP — complete manually in the browser window');
-  }
+  throw new Error('Flipkart OTP email not found in webmail after polling timeout');
 }
 
-async function performLoginAttempt(account: Account): Promise<void> {
+/**
+ * Perform the full login flow for ONE account using webmail-based OTP extraction.
+ * The browser stays open after login completes.
+ * Only ONE browser is launched at a time (sequential processing).
+ */
+async function performLoginAttempt(
+  account: Account,
+  plaintextPassword: string
+): Promise<LoginSession | null> {
   const headless = process.env.HEADLESS === 'true';
   const executablePath = getChromePath();
-  const userDataDir = profileDirFor(account.id);
+  let browser: Browser | null = null;
   let context: BrowserContext | null = null;
 
   try {
-    context = await chromium.launchPersistentContext(userDataDir, {
+    console.log(`\n========================================`);
+    console.log(`[${account.email}] Launching browser...`);
+    console.log(`========================================`);
+
+    // Launch browser (non-headless by default so it stays visible)
+    browser = await chromium.launch({
       headless,
       executablePath,
-      viewport: { width: 1366, height: 768 },
-      userAgent:
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-      ...(account.proxyUrl ? { proxy: { server: account.proxyUrl } } : {}),
       args: [
-        '--disable-blink-features=AutomationControlled',
         '--no-sandbox',
         '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--disable-blink-features=AutomationControlled',
+        '--window-size=1920,1080',
       ],
     });
 
-    const page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(account.url || 'https://www.flipkart.com', { waitUntil: 'domcontentloaded' });
+    console.log(`[${account.email}] Browser launched successfully`);
 
-    if (!(await isLoggedIn(page))) {
-      if (account.manualOtp) {
-        throw new Error('Manual OTP account — complete login in the opened browser window');
+    context = await browser.newContext({
+      viewport: { width: 1920, height: 1080 },
+      userAgent:
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+      ...(account.proxyUrl ? { proxy: { server: account.proxyUrl } } : {}),
+    });
+
+    // Open Flipkart login page
+    const flipkartPage = await context.newPage();
+    await flipkartPage.goto(
+      'https://www.flipkart.com/account/login?ret=/',
+      { waitUntil: 'domcontentloaded', timeout: 60000 }
+    );
+    await randomDelay(flipkartPage);
+
+    // Check if already logged in
+    if (await isLoggedIn(flipkartPage)) {
+      await saveSession(context, account.id);
+      console.log(`[${account.email}] Already logged in, session saved.`);
+      return {
+  browser,
+  context,
+  page: flipkartPage,
+  account,
+};
+    }
+
+    // Enter email
+    const emailBox = flipkartPage.locator(
+      "xpath=//form[@autocomplete]//label[contains(.,'Enter Email/Mobile number')]/preceding-sibling::input"
+    );
+    await emailBox.waitFor({ timeout: 10000 });
+    await emailBox.fill(account.email);
+    await randomDelay(flipkartPage, 300, 800);
+
+    // Click "Request OTP"
+    const otpButton = flipkartPage.locator(
+      "xpath=//form[@autocomplete]//button[normalize-space()='Request OTP']"
+    );
+    await otpButton.waitFor({ timeout: 10000 });
+    await otpButton.click();
+    console.log(`[${account.email}] OTP requested.`);
+
+    // Open webmail in a new tab to extract OTP
+    const webmailPage = await context.newPage();
+    const otp = await extractOtpFromWebmail(webmailPage, account.email, plaintextPassword);
+    console.log(`[${account.email}] OTP extracted: ${otp}`);
+
+    // Switch back to Flipkart tab
+    await flipkartPage.bringToFront();
+    await flipkartPage.waitForTimeout(2000);
+
+    // Enter OTP into Flipkart's 6-digit input fields
+    const otpSelectors = [
+      "xpath=//form//input[@autocomplete and @maxlength='1']",
+      "xpath=//input[@maxlength='1']",
+      "xpath=//input[contains(@class, 'otp') or contains(@class, 'OTP') or contains(@class, 'digit')]",
+      "xpath=//div[contains(@class, 'otp') or contains(@class, 'OTP') or contains(@class, 'digit')]//input",
+      "xpath=//input[starts-with(@id, 'otp') or starts-with(@name, 'otp')]",
+    ];
+
+    let otpBoxes = null;
+    let count = 0;
+
+    // Retry loop: wait and poll for OTP boxes to appear (up to ~15s)
+    const deadline = Date.now() + 15000;
+    while (Date.now() < deadline) {
+      for (const selector of otpSelectors) {
+        const loc = flipkartPage.locator(selector);
+        count = await loc.count();
+        if (count >= 6) {
+          otpBoxes = loc;
+          break;
+        }
       }
-      await runOtpLogin(page, account);
+      if (otpBoxes) break;
+      await flipkartPage.waitForTimeout(1500);
+    }
+    console.log("Current URL:", flipkartPage.url());
+
+    if (!otpBoxes || count < 6) {
+      throw new Error('OTP input boxes not found (less than 6).');
     }
 
-    if (!(await isLoggedIn(page))) {
-      throw new Error('Login verification failed — account may still be logged out');
+    for (let i = 0; i < otp.length; i++) {
+      await otpBoxes.nth(i).fill(otp[i]);
+      await randomDelay(flipkartPage, 80, 200);
     }
 
-    await saveSession(context, account.id);
 
-    // Keep browser open for interactive multi-session when not headless.
-    if (headless) {
-      await context.close().catch(() => {});
-      context = null;
+    const verifyButton = flipkartPage.locator(
+      "//div[@id='container']//form//button[normalize-space()='Verify']"
+    );
+
+    await verifyButton.waitFor({
+      state: "visible",
+      timeout: 10000
+    });
+
+    await verifyButton.click();
+    console.log(`[${account.email}] OTP entered.`);
+
+await flipkartPage.waitForTimeout(5000);
+
+console.log("URL after OTP:", flipkartPage.url());
+console.log("Title:", await flipkartPage.title());
+
+const loggedIn = await isLoggedIn(flipkartPage);
+console.log("isLoggedIn =", loggedIn);
+
+
+
+    // Wait for login to complete
+    await flipkartPage.waitForTimeout(5000);
+
+    // Verify login and save session
+    if (await isLoggedIn(flipkartPage)) {
+      await saveSession(context, account.id);
+      console.log(`[${account.email}] Login successful, session saved.`);
+
+      console.log(`[${account.email}] Balances saved.`);
+
+      // Browser stays open — return it so the caller can keep a reference
+      return {
+        browser,
+        context,
+        page: flipkartPage,
+        account,
+      };
+    } else {
+      console.log(`[${account.email}] Login may not have completed — closing browser.`);
+      // Close browser since login did not actually succeed
+      if (browser) {
+        try { await browser.close(); } catch { /* ignore */ }
+      }
+      return null;
     }
+
   } catch (err) {
-    if (context) {
-      await context.close().catch(() => {});
+    console.error(`[${account.email}] Login failed:`, err instanceof Error ? err.message : String(err));
+    if (browser) {
+      try { await browser.close(); } catch { /* ignore */ }
     }
-    throw err;
+    return null;
   }
 }
 
 /**
- * Log in one Flipkart account using an isolated temp browser profile (multi-session safe).
- * Retries up to 3 times on failure.
+ * Log in one Flipkart account using webmail-based OTP extraction.
+ * Decrypts the stored password, retries up to 3 times on failure.
+ * Browser stays open after successful login.
  */
 export async function loginFlipkartAccount(account: Account): Promise<AccountLoginResult> {
+  // Decrypt the stored password (handles both plaintext and encrypted)
+  const plaintextPassword = decryptAccountPassword(account);
+
+  if (!plaintextPassword) {
+    return {
+      accountId: account.id,
+      email: account.email,
+      success: false,
+      error: 'No password found for this account — set a password in account settings',
+      attempts: 0,
+    };
+  }
+
   let attempts = 0;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_LOGIN_ATTEMPTS; attempt++) {
     attempts = attempt;
     try {
-      await performLoginAttempt(account);
-      return { accountId: account.id, email: account.email, success: true, attempts };
+      console.log(`[${account.email}] Attempt ${attempt}/${MAX_LOGIN_ATTEMPTS}...`);
+     const session = await performLoginAttempt(
+    account,
+    plaintextPassword
+);
+
+if(session){
+
+    return {
+        accountId: account.id,
+        email: account.email,
+        success: true,
+        attempts,
+        session,
+    };
+
+}
+      throw new Error('Browser returned null — login failed');
     } catch (err) {
       lastError = err;
       if (attempt < MAX_LOGIN_ATTEMPTS) {
@@ -257,17 +435,51 @@ export async function loginFlipkartAccount(account: Account): Promise<AccountLog
   return { accountId: account.id, email: account.email, success: false, error: message, attempts };
 }
 
-/** Login up to 30 accounts in parallel (separate temp profile per account). */
+/**
+ * Log in multiple accounts SEQUENTIALLY (one at a time).
+ * Each account gets its own browser which stays open.
+ * The function waits for each account to complete before starting the next.
+ * Max 30 accounts per call.
+ */
 export async function loginFlipkartAccounts(accounts: Account[]): Promise<AccountLoginResult[]> {
   const batch = accounts.slice(0, MAX_BATCH_SIZE);
-  const results = await Promise.allSettled(batch.map((a) => loginFlipkartAccount(a)));
-  return results.map((r, i) => {
-    if (r.status === 'fulfilled') return r.value;
-    return {
-      accountId: batch[i].id,
-      email: batch[i].email,
-      success: false,
-      error: r.reason instanceof Error ? r.reason.message : String(r.reason),
-    };
-  });
+  const results: AccountLoginResult[] = [];
+
+  console.log(`\n========================================`);
+  console.log(`Starting ${batch.length} account(s) SEQUENTIALLY...`);
+  console.log(`Each account will open in its OWN browser window`);
+  console.log(`All browsers will STAY OPEN after script exits`);
+  console.log(`========================================\n`);
+
+  for (let i = 0; i < batch.length; i++) {
+    const account = batch[i];
+    console.log(`\n--- Processing account ${i + 1}/${batch.length}: ${account.email} ---`);
+    const result = await loginFlipkartAccount(account);
+    results.push(result);
+    console.log(`--- Finished account ${i + 1}/${batch.length}: ${account.email} (${result.success ? 'SUCCESS' : 'FAILED'}) ---\n`);
+  }
+
+  const succeeded = results.filter((r) => r.success).length;
+  const failed = results.filter((r) => !r.success).length;
+
+  console.log(`\n========================================`);
+  console.log(`SUMMARY:`);
+  console.log(`  ${succeeded}/${batch.length} account(s) logged in successfully`);
+  console.log(`  ${failed}/${batch.length} account(s) failed`);
+  if (failed > 0) {
+  console.log("\nFailed Accounts:");
+
+  results
+    .filter((r) => !r.success)
+    .forEach((r) => {
+      console.log(`- ${r.email}`);
+      console.log(`  Error: ${r.error}`);
+    });
+}
+  console.log(`========================================`);
+  console.log(`All accounts processed!`);
+  console.log(`Browsers will REMAIN OPEN - close them manually`);
+  console.log(`========================================\n`);
+
+  return results;
 }

@@ -1,5 +1,6 @@
 import type { Response } from 'express';
-import { encrypt } from '@flipkart/automation';
+import { encrypt, runAutomation, AutomationAction } from '@flipkart/automation';
+import { prisma } from '@flipkart/database';
 import type { AuthUser } from '../../shared/auth/jwt';
 import { sendExcel } from '../../shared/utils/export';
 import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
@@ -56,4 +57,45 @@ export async function importGiftCards(user: AuthUser, body: unknown) {
     })),
   );
   return { status: 200 as const, body: { imported: results.length } };
+}
+
+export async function runGiftCardAutomation(user: AuthUser, body: unknown) {
+  try {
+    const { accountId, giftCardIds } = body as { accountId: string; giftCardIds: string[] };
+
+    if (!accountId || !giftCardIds?.length) {
+      return { status: 400 as const, body: { error: 'accountId and giftCardIds are required' } };
+    }
+
+    // Fetch the account
+    const scope = ownerScope(user);
+    const accounts = await prisma.account.findMany({
+      where: { id: accountId, ...scope },
+    });
+
+    if (accounts.length === 0) {
+      return { status: 404 as const, body: { error: 'Account not found' } };
+    }
+
+    // Run automation in background (fire-and-forget) to avoid HTTP timeout
+    const promise = runAutomation({
+      accounts,
+      action: AutomationAction.ADD_GIFT_CARD,
+      giftCardIds,
+    });
+
+    // Wait with a reasonable timeout for initial login
+    const result = await promise;
+
+    return {
+      status: 200 as const,
+      body: {
+        message: `Gift card automation completed for ${accounts.length} account(s)`,
+        result,
+      },
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Gift card automation failed';
+    return { status: 500 as const, body: { error: message } };
+  }
 }

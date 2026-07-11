@@ -25,8 +25,8 @@ import type { RefObject } from 'react';
 interface Props {
   fileRef: RefObject<HTMLInputElement | null>;
   bulkLogging: boolean;
-  pageIds: string[];
-  selectedOnPageCount: number;
+  allCount: number;
+  selectedCount: number;
   onDownloadTemplate: () => void;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSyncOtpKeys: () => void;
@@ -37,8 +37,8 @@ interface Props {
 export function AccountsToolbar({
   fileRef,
   bulkLogging,
-  pageIds,
-  selectedOnPageCount,
+  allCount,
+  selectedCount,
   onDownloadTemplate,
   onFileChange,
   onSyncOtpKeys,
@@ -69,15 +69,15 @@ export function AccountsToolbar({
         Sync OTP keys
       </button>
       <span className="w-px h-6 bg-[var(--border)] mx-1" />
-      <button type="button" disabled={bulkLogging || pageIds.length === 0} onClick={onLoginAll}
+      <button type="button" disabled={bulkLogging || allCount === 0} onClick={onLoginAll}
         className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-emerald-700 hover:bg-emerald-600 disabled:opacity-50">
         <LogIn size={14} />
         {bulkLogging ? 'Logging in…' : 'Login All'}
       </button>
-      <button type="button" disabled={bulkLogging || selectedOnPageCount === 0} onClick={onLoginSelected}
+      <button type="button" disabled={bulkLogging || selectedCount === 0} onClick={onLoginSelected}
         className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-emerald-800 hover:bg-emerald-700 disabled:opacity-50">
         <LogIn size={14} />
-        Login Selected ({selectedOnPageCount})
+        Login Selected ({selectedCount})
       </button>
     </div>
   );

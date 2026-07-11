@@ -27,4 +27,8 @@ export {
 } from './crypto';
 export { withRetry } from './retry';
 export { loginFlipkartAccount, loginFlipkartAccounts } from './flipkart-account-login';
-export type { AccountLoginResult } from './flipkart-account-login';
+export type { AccountLoginResult, LoginSession } from './flipkart-account-login';
+export { runAutomation, AutomationAction } from './automation-runner';
+export type { AutomationRequest, AutomationResult, AccountResult, GiftCardAddResult } from './automation-runner';
+export { redeemGiftCards } from './flipkart-giftcard-add';
+export type { GiftCard, GiftCardResult } from './flipkart-giftcard-add';
