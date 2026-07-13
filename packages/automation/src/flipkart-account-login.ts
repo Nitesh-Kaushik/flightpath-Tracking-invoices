@@ -34,8 +34,8 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { Account } from '@flipkart/database';
-import { prisma } from '@flipkart/database';
 import { decryptAccountPassword } from './crypto';
+import { persistAccountFields } from './persist-account';
 
 chromium.use(StealthPlugin());
 
@@ -106,9 +106,10 @@ async function isLoggedIn(page: Page): Promise<boolean> {
 
 async function saveSession(context: BrowserContext, accountId: string): Promise<void> {
   const state = await context.storageState();
-  await prisma.account.update({
-    where: { id: accountId },
-    data: { storageState: state as object, lastLoginAt: new Date(), status: 'Active' },
+  await persistAccountFields(accountId, {
+    storageState: state as object,
+    lastLoginAt: new Date().toISOString(),
+    status: 'Active',
   });
 }
 
@@ -428,12 +429,7 @@ if(session){
       ? `${lastError.message} [failed after ${MAX_LOGIN_ATTEMPTS} attempts]`
       : `Login failed after ${MAX_LOGIN_ATTEMPTS} attempts`;
 
-  await prisma.account
-    .update({
-      where: { id: account.id },
-      data: { status: 'Failed' },
-    })
-    .catch(() => {});
+  await persistAccountFields(account.id, { status: 'Failed' }).catch(() => {});
 
   return { accountId: account.id, email: account.email, success: false, error: message, attempts };
 }

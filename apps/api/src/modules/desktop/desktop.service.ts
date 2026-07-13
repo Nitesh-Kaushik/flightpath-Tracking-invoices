@@ -1,7 +1,9 @@
 /**
- * Desktop bootstrap + sync — always scoped by ownerScope (members = own rows only).
+ * Desktop automation jobs + persist for local Playwright agent.
+ * LOGIN on VPS enqueues here; agent on operator PC claims and runs Chrome locally.
  */
-import { prisma } from '@flipkart/database';
+import { prisma, DesktopJobStatus } from '@flipkart/database';
+import { decryptAccountPassword } from '@flipkart/automation';
 import type { AuthUser, PermissionKey } from '../../shared/auth/jwt';
 import {
   ADMIN_MODULE_PERMISSIONS,
@@ -26,6 +28,14 @@ const MODULE_CATALOG: { key: PermissionKey; label: string; href: string }[] = [
   { key: 'smsApk', label: 'SMS OTP Platform', href: '/workspace/sms-apk' },
 ];
 
+/** production → agent (Chrome on PC); development → server unless LOGIN_EXECUTION=agent */
+export function shouldRunLoginOnServer(): boolean {
+  const mode = (process.env.LOGIN_EXECUTION ?? '').toLowerCase();
+  if (mode === 'server') return true;
+  if (mode === 'agent') return false;
+  return process.env.NODE_ENV !== 'production';
+}
+
 export async function getBootstrap(user: AuthUser) {
   const permissions =
     isElevated(user.role) && user.role !== 'SUPER_ADMIN'
@@ -38,10 +48,15 @@ export async function getBootstrap(user: AuthUser) {
     href: m.href,
   }));
 
+  const agent = await prisma.desktopAgentHeartbeat.findUnique({ where: { userId: user.sub } });
+  const agentOnline = Boolean(agent && Date.now() - agent.lastSeenAt.getTime() < 90_000);
+
   return {
     serverTime: new Date().toISOString(),
     client: 'FlipkartSuite-Desktop',
-    dataMode: 'server', // all CRUD lives on API/DB — EXE does not own a separate DB of truth
+    dataMode: 'server',
+    loginExecution: shouldRunLoginOnServer() ? 'server' : 'agent',
+    agentOnline,
     user: {
       id: user.sub,
       email: user.email,
@@ -52,7 +67,7 @@ export async function getBootstrap(user: AuthUser) {
     notes: {
       rbac: 'ADMIN/SUPER_ADMIN see all records; MEMBER sees only ownerId = self',
       automation:
-        'Playwright runs on the machine hosting the API (local PC when using Local, VPS when using production URL)',
+        'On production, Login is queued for your local FlipkartSuite agent (Chrome on your PC). Data stays on the server.',
     },
   };
 }
@@ -105,4 +120,138 @@ export async function getSync(user: AuthUser) {
     counts: { accounts, giftCards, coupons, cards, orderRuns, tracking },
     recentAccounts,
   };
+}
+
+export async function enqueueLoginJob(user: AuthUser, accountIds: string[]) {
+  return prisma.desktopAutomationJob.create({
+    data: {
+      ownerId: user.sub,
+      action: 'LOGIN',
+      accountIds,
+      status: DesktopJobStatus.Queued,
+    },
+  });
+}
+
+export async function heartbeat(user: AuthUser, label?: string) {
+  await prisma.desktopAgentHeartbeat.upsert({
+    where: { userId: user.sub },
+    create: { userId: user.sub, label: label ?? 'FlipkartSuite-Agent', lastSeenAt: new Date() },
+    update: { label: label ?? undefined, lastSeenAt: new Date() },
+  });
+  return { ok: true, serverTime: new Date().toISOString() };
+}
+
+export async function claimJob(user: AuthUser, agentLabel?: string) {
+  await heartbeat(user, agentLabel);
+
+  const job = await prisma.$transaction(async (tx) => {
+    const next = await tx.desktopAutomationJob.findFirst({
+      where: { ownerId: user.sub, status: DesktopJobStatus.Queued },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!next) return null;
+    return tx.desktopAutomationJob.update({
+      where: { id: next.id },
+      data: {
+        status: DesktopJobStatus.Claimed,
+        claimedBy: agentLabel ?? user.email,
+        claimedAt: new Date(),
+      },
+    });
+  });
+
+  if (!job) return { job: null, accounts: [] as unknown[] };
+
+  const scope = ownerScope(user);
+  const accounts = await prisma.account.findMany({
+    where: { id: { in: job.accountIds }, ...scope },
+  });
+
+  // Send plaintext password to agent over HTTPS+JWT; agent must not log it
+  const payload = accounts.map((a) => {
+    const password = decryptAccountPassword(a);
+    return {
+      id: a.id,
+      email: a.email,
+      password,
+      passwordEnc: null,
+      proxyUrl: a.proxyUrl,
+      url: a.url,
+      manualOtp: a.manualOtp,
+      domainEmail: a.domainEmail,
+      gmail: a.gmail,
+      mobile: a.mobile,
+      otpKey: a.otpKey,
+      accountType: a.accountType,
+      status: a.status,
+      ownerId: a.ownerId,
+      storageState: null,
+    };
+  });
+
+  await prisma.desktopAutomationJob.update({
+    where: { id: job.id },
+    data: { status: DesktopJobStatus.Running },
+  });
+
+  return { job: { id: job.id, action: job.action, accountIds: job.accountIds }, accounts: payload };
+}
+
+export async function completeJob(
+  user: AuthUser,
+  jobId: string,
+  body: { ok?: boolean; error?: string; result?: unknown },
+) {
+  const job = await prisma.desktopAutomationJob.findFirst({
+    where: { id: jobId, ownerId: user.sub },
+  });
+  if (!job) return { status: 404 as const, body: { error: 'Job not found' } };
+
+  await prisma.desktopAutomationJob.update({
+    where: { id: jobId },
+    data: {
+      status: body.ok === false ? DesktopJobStatus.Failed : DesktopJobStatus.Done,
+      error: body.error ?? null,
+      resultJson: (body.result as object) ?? undefined,
+    },
+  });
+  return { status: 200 as const, body: { ok: true } };
+}
+
+export async function persistAccount(user: AuthUser, body: Record<string, unknown>) {
+  const accountId = String(body.accountId ?? '');
+  if (!accountId) return { status: 400 as const, body: { error: 'accountId required' } };
+
+  const scope = ownerScope(user);
+  const existing = await prisma.account.findFirst({ where: { id: accountId, ...scope } });
+  if (!existing) return { status: 404 as const, body: { error: 'Account not found' } };
+
+  const data: Record<string, unknown> = {};
+  if (body.storageState !== undefined) data.storageState = body.storageState;
+  if (body.status !== undefined) data.status = body.status;
+  if (body.lastLoginAt !== undefined) data.lastLoginAt = new Date(String(body.lastLoginAt));
+  if (body.superCoinBalance !== undefined) data.superCoinBalance = Number(body.superCoinBalance);
+  if (body.walletBalance !== undefined) data.walletBalance = Number(body.walletBalance);
+  if (body.superCoinUpdatedAt !== undefined) {
+    data.superCoinUpdatedAt = new Date(String(body.superCoinUpdatedAt));
+  }
+  if (body.walletUpdatedAt !== undefined) {
+    data.walletUpdatedAt = new Date(String(body.walletUpdatedAt));
+  }
+
+  await prisma.account.update({ where: { id: accountId }, data: data as never });
+  return { status: 200 as const, body: { ok: true } };
+}
+
+export async function listQueuedJobs(user: AuthUser) {
+  const jobs = await prisma.desktopAutomationJob.findMany({
+    where: {
+      ownerId: user.sub,
+      status: { in: [DesktopJobStatus.Queued, DesktopJobStatus.Claimed, DesktopJobStatus.Running] },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 20,
+  });
+  return { jobs };
 }

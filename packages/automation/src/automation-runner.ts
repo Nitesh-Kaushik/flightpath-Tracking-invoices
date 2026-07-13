@@ -26,6 +26,7 @@ import { loginFlipkartAccounts, type AccountLoginResult, type LoginSession } fro
 import { redeemGiftCards, type GiftCard } from './flipkart-giftcard-add';
 import { FlipkartAccountBalanceScraper } from './account-balance-scraper';
 import { decryptGiftCard } from './crypto';
+import { persistAccountFields } from './persist-account';
 
 export enum AutomationAction {
   LOGIN = 'LOGIN',
@@ -92,15 +93,11 @@ export async function runAutomation(request: AutomationRequest): Promise<Automat
           const scraper = new FlipkartAccountBalanceScraper();
           const balances = await scraper.fetchBalancesFromPage(loginResult.session.page);
 
-          // Save balances to database
-          await prisma.account.update({
-            where: { id: loginResult.accountId },
-            data: {
-              superCoinBalance: balances.superCoinBalance,
-              superCoinUpdatedAt: new Date(),
-              walletBalance: balances.walletBalance,
-              walletUpdatedAt: new Date(),
-            },
+          await persistAccountFields(loginResult.accountId, {
+            superCoinBalance: balances.superCoinBalance,
+            superCoinUpdatedAt: new Date().toISOString(),
+            walletBalance: balances.walletBalance,
+            walletUpdatedAt: new Date().toISOString(),
           });
 
           result.balance = balances;
@@ -201,15 +198,11 @@ export async function runAutomation(request: AutomationRequest): Promise<Automat
           const scraper = new FlipkartAccountBalanceScraper();
           const balances = await scraper.fetchBalancesFromPage(loginResult.session.page);
 
-          // Save balances to database
-          await prisma.account.update({
-            where: { id: loginResult.accountId },
-            data: {
-              superCoinBalance: balances.superCoinBalance,
-              superCoinUpdatedAt: new Date(),
-              walletBalance: balances.walletBalance,
-              walletUpdatedAt: new Date(),
-            },
+          await persistAccountFields(loginResult.accountId, {
+            superCoinBalance: balances.superCoinBalance,
+            superCoinUpdatedAt: new Date().toISOString(),
+            walletBalance: balances.walletBalance,
+            walletUpdatedAt: new Date().toISOString(),
           });
 
           result.balance = balances;

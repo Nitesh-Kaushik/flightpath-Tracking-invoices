@@ -11,15 +11,13 @@ MERGE MAIN:  team\MERGE.bat
 PUSH PR:     team\PUSH.bat
 LEAD UPLOAD: team\UPLOAD-GIT-VPS.bat   (git push + VPS deploy)
 
-DESKTOP EXE (operators — full dashboard like the website):
+DESKTOP EXE + LOCAL LOGIN AGENT:
   team\BUILD-EXE.bat
-  team\RUN-EXE.bat
-  - Same UI as apps/web (Accounts, Checkout, Tracking, Gift Cards, ...)
-  - Login with Member/Admin credentials (Management → Members)
-  - Data always on server (Local or VPS)
-  - Admin sees all; Member sees only their rows
-  Source: desktop-client\main.py
-  API: GET /api/desktop/bootstrap , /api/desktop/sync
+  team\RUN-EXE.bat          opens dashboard + starts local agent
+  team\RUN-LOCAL-AGENT.bat  agent only (Chrome on this PC)
+
+  VPS Login is QUEUED for the agent — not run on the server.
+  Enter Member credentials in the EXE launcher.
 
 LOGIN (local): admin@flipkart-suite.local / Admin@12345
 GUIDE: docs\TEAM_DEV_PLAYBOOK.md

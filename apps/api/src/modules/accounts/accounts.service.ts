@@ -32,6 +32,7 @@ import { enqueueSupercoinRefresh } from '../../jobs/queues/supercoin-queue';
 import { AccountObjectSchema, AccountFieldsSchema, AccountSchema, ImportAccountsSchema, LoginAccountsSchema, RefreshBalancesSchema } from './accounts.validators';
 import { resolveAccountType } from '../../shared/utils/account-type';
 import * as accountsRepo from './accounts.repository';
+import * as desktopService from '../desktop/desktop.service';
 
 function stripSecrets<T extends { password?: string; passwordEnc?: string | null }>(row: T) {
   const { password: _, passwordEnc: __, ...safe } = row;
@@ -214,9 +215,27 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
 
     const foundIds = new Set(accounts.map((a) => a.id));
     const missing = accountIds.filter((id) => !foundIds.has(id));
+    const ids = accounts.map((a) => a.id);
 
-    // Fire-and-forget: each account can take 30–60s (webmail OTP). Avoid HTTP timeout.
-    // Results land in DB (storageState, balances, status) — UI should refresh later.
+    // Production (and LOGIN_EXECUTION=agent): queue for local desktop agent → Chrome on operator PC.
+    // Development default: run Playwright on this API process (PULL-AND-RUN).
+    if (!desktopService.shouldRunLoginOnServer()) {
+      const job = await desktopService.enqueueLoginJob(user, ids);
+      return {
+        status: 200 as const,
+        body: {
+          message:
+            `Login queued for your local FlipkartSuite agent (${ids.length} account(s), job ${job.id}). ` +
+            `Keep the desktop EXE/agent running on your PC — Chrome will open there. ` +
+            `Data stays on the server. Refresh Accounts in 1–2 minutes.`,
+          started: ids.length,
+          mode: 'agent',
+          jobId: job.id,
+          missing: missing.length ? missing : undefined,
+        },
+      };
+    }
+
     runAutomation({
       accounts,
       action: AutomationAction.LOGIN,
@@ -228,10 +247,10 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
       status: 200 as const,
       body: {
         message:
-          `Login started for ${accounts.length} account(s) on the API server. ` +
-          `On production this is headless (no Chrome window on your PC). ` +
+          `Login started for ${accounts.length} account(s) on this API machine (LOGIN_EXECUTION=server). ` +
           `Refresh this page in 1–2 minutes and check Status / Last Login / SuperCoins.`,
         started: accounts.length,
+        mode: 'server',
         missing: missing.length ? missing : undefined,
       },
     };

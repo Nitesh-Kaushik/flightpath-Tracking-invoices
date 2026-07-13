@@ -33,3 +33,4 @@ export { runAutomation, AutomationAction } from './automation-runner';
 export type { AutomationRequest, AutomationResult, AccountResult, GiftCardAddResult } from './automation-runner';
 export { redeemGiftCards } from './flipkart-giftcard-add';
 export type { GiftCard, GiftCardResult } from './flipkart-giftcard-add';
+export { persistAccountFields } from './persist-account';

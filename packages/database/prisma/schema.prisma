@@ -438,3 +438,45 @@ model AuditLog {
   metadata  Json?
   createdAt DateTime @default(now())
 }
+
+// ─── Desktop local agent (Playwright on operator PC, data on server) ─────────
+
+enum DesktopJobStatus {
+  Queued
+  Claimed
+  Running
+  Done
+  Failed
+  Cancelled
+}
+
+/** LOGIN (and later gift-card) jobs claimed by FlipkartSuite local agent */
+model DesktopAutomationJob {
+  id          String           @id @default(cuid())
+  ownerId     String
+  action      String           // LOGIN | ADD_GIFT_CARD
+  accountIds  String[]
+  giftCardIds String[]         @default([])
+  status      DesktopJobStatus @default(Queued)
+  claimedBy   String?
+  claimedAt   DateTime?
+  error       String?
+  resultJson  Json?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([ownerId, status, createdAt])
+  @@index([status, createdAt])
+}
+
+/** Heartbeat from operator PC agent — used to show "agent online" */
+model DesktopAgentHeartbeat {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  label      String?
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([lastSeenAt])
+}

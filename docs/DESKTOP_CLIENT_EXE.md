@@ -1,10 +1,14 @@
 # Desktop Client (Windows EXE) — Architecture & MVP Plan
 
-**Status:** Phase 1 operator shell shipped (2026-07-13)  
-**Phase 1 (now):** `desktop-client/main.py` + `team\BUILD-EXE.bat` — **full dashboard** embedded via WebView (same UI as `apps/web`). Login with Member/Admin credentials; **all data on server**; RBAC (admin = all, member = own).  
-**Phase 0 smoke** remains available as alias.  
-**Later:** local Playwright agent so Login Chrome always opens on the operator PC while data stays on VPS (`docs` roadmap below).  
-**Scope (full):** Operator-facing Windows installer that syncs with the VPS Flipkart API and retrieves OTPs from the SMS OTP platform.
+**Status:** Phase 1.5 — local Login agent (2026-07-13)  
+**Now:**  
+- EXE embeds full web dashboard (data on VPS/Local)  
+- **Production Login is queued** for `apps/desktop-agent` → **Chrome opens on the operator PC**  
+- Results (`storageState`, balances) written back via `/api/desktop/persist-account`  
+- Admin = all data; Member = own rows only  
+
+**Run:** `team\RUN-EXE.bat` (starts agent + UI) or `team\RUN-LOCAL-AGENT.bat`  
+**Scope (later):** gift-card automation via same agent queue; OTP proxy; installer.
 
 ---
 
