@@ -139,15 +139,13 @@ async function extractOtpFromWebmail(page: Page, email: string, password: string
 
   // Wait for inbox to load — use 'load' instead of 'networkidle' because
   // Roundcube uses long-polling/AJAX which may keep network idle from ever firing.
-  // Also add a small fixed delay to let Roundcube AJAX finish rendering the list.
   await page.waitForLoadState('load');
   await page.waitForTimeout(3000);
-await page.reload({ waitUntil: 'load' });
-await page.waitForTimeout(2000);
-  // Poll for the Flipkart OTP email with retries — the email may take a few
-  // seconds to arrive after Flipkart sends the OTP.
-  const deadline = Date.now() + 35000; // total ~35s polling window
-  let latestMail = null;
+  await page.reload({ waitUntil: 'load' });
+  await page.waitForTimeout(2000);
+  // Poll for Flipkart OTP email (Accounts login). Checkout/Tracking use
+  // otpSessionManager + instamail-otp-client in a separate browser instead.
+  const deadline = Date.now() + 35000;
   let subject = '';
 
   while (Date.now() < deadline) {

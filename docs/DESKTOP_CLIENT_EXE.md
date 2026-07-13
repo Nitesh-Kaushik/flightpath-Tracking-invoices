@@ -1,14 +1,15 @@
-# Desktop Client (Windows EXE) — Architecture & MVP Plan
+**Status:** Phase 2.1 — Vishal checkout/tracking sync merged with local agent (2026-07-13)
 
-**Status:** Phase 2 — full local Playwright ops (2026-07-13)  
+See also: [MERGE_VISHAL_SENIOR_MAIN.md](MERGE_VISHAL_SENIOR_MAIN.md)
+
 **Now:**  
 - EXE embeds full web dashboard (data on VPS)  
 - **All Playwright ops queue to `apps/desktop-agent`** on the operator PC:  
-  `LOGIN` · `REFRESH_BALANCES` · `ADD_GIFT_CARD` · `CHECKOUT` · `TRACKING_SCRAPE`  
-- Login / gift / SuperCoin results sync via `/api/desktop/persist-account`  
-- Checkout / tracking need `databaseUrl` in `%APPDATA%\FlipkartSuite\agent.json` (same Postgres as portal)  
+  `LOGIN` · `REFRESH_BALANCES` · `ADD_GIFT_CARD` · `CHECKOUT` · `TRACKING_SCRAPE` · `TRACKING_SYNC`  
+- Vishal: Instamail OTP + Tracking Sync (See All Updates) + buy-now / address checkout  
+- Login / gift / SuperCoin sync via `/api/desktop/persist-account`  
+- Checkout / tracking need `databaseUrl` in `%APPDATA%\FlipkartSuite\agent.json`  
 - Admin = all data; Member = own rows only  
-- Exports / invoice files download to the local PC only  
 - Accounts UI: **Refresh status** reloads login Status / Last Login  
 
 **Modes:**  

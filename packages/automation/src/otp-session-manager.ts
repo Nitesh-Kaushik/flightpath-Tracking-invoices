@@ -1,5 +1,18 @@
 import { EventEmitter } from 'node:events';
 import { prisma, OtpSessionStatus } from '@flipkart/database';
+import { decryptAccountPassword } from './crypto';
+import {
+  isInstamailWebmailConfigured,
+  waitForOtpFromInstamailWebmail,
+} from './instamail-otp-client';
+import { resolveOtpKeyForEmail, waitForOtpFromPlatform, isOtpPlatformConfigured } from './otp-platform-client';
+
+export type OtpAccountCredentials = {
+  email: string;
+  password?: string | null;
+  passwordEnc?: string | null;
+  otpKey?: string | null;
+};
 
 export interface OtpPayload {
   sessionId: string;
@@ -14,7 +27,95 @@ export interface OtpPayload {
  * delivers OTP to the waiting worker within the same process.
  */
 class OtpSessionManager extends EventEmitter {
-  private readonly TIMEOUT_MS = 120_000;
+  private readonly TIMEOUT_MS = Number(process.env.OTP_TIMEOUT_MS ?? 300_000);
+  private readonly platformPolls = new Map<string, AbortController>();
+  private readonly webmailPolls = new Map<string, AbortController>();
+
+  /** Poll SMS OTP platform (by account email / FP key) and deliver to waiting bot. */
+  startPlatformPoll(sessionId: string, accountEmail: string, otpKey?: string | null): void {
+    this.stopPlatformPoll(sessionId);
+    if (!isOtpPlatformConfigured()) return;
+
+    const controller = new AbortController();
+    this.platformPolls.set(sessionId, controller);
+    const sinceMs = Date.now();
+
+    void (async () => {
+      const key = await resolveOtpKeyForEmail(accountEmail, otpKey);
+      if (!key) {
+        console.warn(
+          `[otp-platform] No FP key for ${accountEmail} — sync OTP keys or set Account.otpKey`,
+        );
+        return;
+      }
+
+      console.log(`[otp-platform] Auto OTP poll started for ${accountEmail} (${key})`);
+      const otp = await waitForOtpFromPlatform(key, sinceMs, controller.signal);
+      if (!otp || controller.signal.aborted) return;
+
+      const result = await this.resolveOtp({ sessionId, otp, accountEmail });
+      if (result.success) {
+        console.log(`[otp-platform] OTP delivered for ${accountEmail}`);
+      }
+    })().finally(() => {
+      this.platformPolls.delete(sessionId);
+    });
+  }
+
+  stopPlatformPoll(sessionId: string): void {
+    this.platformPolls.get(sessionId)?.abort();
+    this.platformPolls.delete(sessionId);
+  }
+
+  /** Poll Instamail/cPanel webmail and deliver OTP to waiting bot. */
+  startWebmailPoll(sessionId: string, account: OtpAccountCredentials): void {
+    this.stopWebmailPoll(sessionId);
+    if (!isInstamailWebmailConfigured()) return;
+
+    const mailboxPassword = decryptAccountPassword(account);
+    if (!mailboxPassword) {
+      console.warn(`[instamail] No password on account ${account.email} — webmail OTP disabled`);
+      return;
+    }
+
+    const controller = new AbortController();
+    this.webmailPolls.set(sessionId, controller);
+    const sinceMs = Date.now();
+
+    void (async () => {
+      console.log(`[instamail] Auto webmail OTP poll started for ${account.email}`);
+      const otp = await waitForOtpFromInstamailWebmail(
+        account.email,
+        mailboxPassword,
+        sinceMs,
+        controller.signal,
+      );
+      if (!otp || controller.signal.aborted) return;
+
+      const result = await this.resolveOtp({ sessionId, otp, accountEmail: account.email });
+      if (result.success) {
+        console.log(`[instamail] OTP delivered for ${account.email}`);
+      }
+    })().finally(() => {
+      this.webmailPolls.delete(sessionId);
+    });
+  }
+
+  stopWebmailPoll(sessionId: string): void {
+    this.webmailPolls.get(sessionId)?.abort();
+    this.webmailPolls.delete(sessionId);
+  }
+
+  /** Start SMS platform + Instamail webmail polls in parallel (first OTP wins). */
+  startAutoOtpPolls(sessionId: string, account: OtpAccountCredentials): void {
+    this.startPlatformPoll(sessionId, account.email, account.otpKey);
+    this.startWebmailPoll(sessionId, account);
+  }
+
+  stopAllPolls(sessionId: string): void {
+    this.stopPlatformPoll(sessionId);
+    this.stopWebmailPoll(sessionId);
+  }
 
   async createSession(accountEmail: string, orderRunId?: string | null): Promise<string> {
     const session = await prisma.otpSession.create({
@@ -80,6 +181,7 @@ class OtpSessionManager extends EventEmitter {
       },
     });
 
+    this.stopAllPolls(session.id);
     this.emit(`otp:${session.id}`, payload.otp);
     return { success: true, message: 'OTP delivered to automation worker' };
   }
@@ -93,6 +195,7 @@ class OtpSessionManager extends EventEmitter {
         resolvedAt: new Date(),
       },
     });
+    this.stopAllPolls(sessionId);
     this.emit(`otp:${sessionId}`, otp);
   }
 }

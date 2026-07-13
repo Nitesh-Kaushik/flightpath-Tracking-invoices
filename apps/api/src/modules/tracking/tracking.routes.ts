@@ -11,3 +11,9 @@ trackingRoutes.get('/merged', requirePermission('tracking'), trackingController.
 trackingRoutes.get('/export', requirePermission('tracking'), trackingController.exportTracking);
 trackingRoutes.post('/scrape', requirePermission('tracking'), trackingController.scrapeTracking);
 trackingRoutes.patch('/:id/return-refund', requirePermission('tracking'), trackingController.updateReturnRefund);
+trackingRoutes.get('/sync', requirePermission('tracking'), trackingController.listSyncRuns);
+trackingRoutes.post('/sync', requirePermission('tracking'), trackingController.runSync);
+trackingRoutes.get('/sync/:id/otp/pending', requirePermission('tracking'), trackingController.pendingOtp);
+trackingRoutes.post('/sync/:id/otp/manual', requirePermission('tracking'), trackingController.submitManualOtp);
+trackingRoutes.post('/sync/cancel-all', requirePermission('tracking'), trackingController.cancelAllSync);
+trackingRoutes.post('/sync/:id/cancel', requirePermission('tracking'), trackingController.cancelSync);

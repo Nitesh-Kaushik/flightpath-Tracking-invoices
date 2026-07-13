@@ -12,6 +12,7 @@ interface Notification {
 }
 
 const STATUS_COLORS: Record<string, string> = {
+  Pending: 'text-slate-400',
   Queued: 'text-gray-400',
   LoggingIn: 'text-blue-400',
   InCart: 'text-indigo-400',

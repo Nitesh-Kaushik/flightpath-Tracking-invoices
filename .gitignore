@@ -4,6 +4,8 @@ dist/
 .turbo/
 coverage/
 *.log
+logs/playwright-demo/
+logs/playwright-recordings/
 .env
 .env.local
 .DS_Store

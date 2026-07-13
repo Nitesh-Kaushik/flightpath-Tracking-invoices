@@ -12,7 +12,7 @@ import { resolveAccountType } from '../../shared/utils/account-type';
 
 /** Raw fields before accountType inference (used for PATCH partial too). */
 export const AccountFieldsSchema = z.object({
-  email: z.string().email(),
+  email: z.string().email().transform((v) => v.trim().toLowerCase()),
   domainEmail: z.string().email().optional().nullable(),
   gmail: z.string().email().optional().nullable(),
   mobile: z.string().optional().nullable(),

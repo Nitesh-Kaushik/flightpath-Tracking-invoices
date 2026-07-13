@@ -5,9 +5,12 @@
  *
  * WHAT: Single entry point for Accounts login + Gift Card add flows.
  * CALLED BY:
- *   - POST /api/accounts/login          → AutomationAction.LOGIN (background)
+ *   - POST /api/accounts/login          → AutomationAction.LOGIN (background / desktop agent)
  *   - POST /api/gift-cards/run-automation → AutomationAction.ADD_GIFT_CARD
- *   - BullMQ supercoin-refresh worker   → AutomationAction.LOGIN (re-login + scrape)
+ *   - BullMQ / agent REFRESH_BALANCES   → same as LOGIN (re-login + scrape)
+ *
+ * Checkout + Tracking Sync use FlipkartCheckoutBot / FlipkartTrackingSyncBot
+ * (otpSessionManager + Instamail) — do not duplicate login here.
  *
  * LOGIN flow:
  *   1. loginFlipkartAccounts() — sequential, one Chrome window per account

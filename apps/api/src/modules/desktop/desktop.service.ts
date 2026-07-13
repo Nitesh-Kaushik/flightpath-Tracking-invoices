@@ -1,6 +1,9 @@
 /**
  * Desktop automation jobs + persist for local Playwright agent.
- * LOGIN on VPS enqueues here; agent on operator PC claims and runs Chrome locally.
+ * Production/EXE: LOGIN_EXECUTION defaults to agent → Chrome on operator PC.
+ * Local PULL-AND-RUN: automation runs on the API host unless LOGIN_EXECUTION=agent.
+ *
+ * Job actions: LOGIN | REFRESH_BALANCES | ADD_GIFT_CARD | CHECKOUT | TRACKING_SCRAPE | TRACKING_SYNC
  */
 import { prisma, DesktopJobStatus } from '@flipkart/database';
 import { decryptAccountPassword, decryptGiftCard } from '@flipkart/automation';

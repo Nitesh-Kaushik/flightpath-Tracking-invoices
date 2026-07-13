@@ -18,10 +18,12 @@ import {
   AutomationAction,
   FlipkartCheckoutBot,
   FlipkartTrackingScraper,
+  FlipkartTrackingSyncBot,
   loginFlipkartAccounts,
+  type TrackingSyncPeriod,
 } from '@flipkart/automation';
 import type { GiftCard as RedeemGiftCard } from '@flipkart/automation';
-import { prisma, OrderRunStatus } from '@flipkart/database';
+import { prisma, OrderRunStatus, TrackingSyncStatus as DbTrackingSyncStatus } from '@flipkart/database';
 import type { Account } from '@flipkart/database';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -32,7 +34,7 @@ type Config = {
   email: string;
   password: string;
   label?: string;
-  /** Required for CHECKOUT / TRACKING_SCRAPE when using VPS DB from this PC */
+  /** Required for CHECKOUT / TRACKING_* when using VPS DB from this PC */
   databaseUrl?: string;
 };
 
@@ -42,7 +44,11 @@ type ClaimedJob = {
     action: string;
     accountIds: string[];
     giftCardIds: string[];
-    payload?: { orderRunId?: string } | null;
+    payload?: {
+      orderRunId?: string;
+      trackingSyncRunId?: string;
+      period?: TrackingSyncPeriod;
+    } | null;
   } | null;
   accounts: Account[];
   giftCards: RedeemGiftCard[];
@@ -168,6 +174,15 @@ async function runClaimedJob(cfg: Config, claimed: ClaimedJob): Promise<unknown>
     return runTracking(claimed.accounts);
   }
 
+  if (action === 'TRACKING_SYNC') {
+    ensureDb(cfg, 'TRACKING_SYNC');
+    const runId = job.payload?.trackingSyncRunId;
+    const period = (job.payload?.period ?? '30d') as TrackingSyncPeriod;
+    const accountId = job.accountIds[0];
+    if (!runId || !accountId) throw new Error('TRACKING_SYNC needs payload.trackingSyncRunId + accountIds[0]');
+    return runTrackingSync(runId, accountId, period);
+  }
+
   throw new Error(`Unknown desktop job action: ${job.action}`);
 }
 
@@ -221,6 +236,62 @@ async function runTracking(accounts: Account[]): Promise<{ scraped: number }> {
     scraped += 1;
   }
   return { scraped };
+}
+
+/** Vishal Tracking tab "Run" — full See All Updates sync (same bot as API worker). */
+async function runTrackingSync(
+  runId: string,
+  accountId: string,
+  period: TrackingSyncPeriod,
+): Promise<{ runId: string; scraped: number }> {
+  const account = await prisma.account.findUnique({ where: { id: accountId } });
+  if (!account) throw new Error(`Account ${accountId} not found`);
+
+  const updateRun = (data: Record<string, unknown>) =>
+    prisma.trackingSyncRun.update({ where: { id: runId }, data }).catch(() => {});
+
+  await updateRun({ status: DbTrackingSyncStatus.LoggingIn, message: 'Launching Chrome on local agent…' });
+
+  const bot = new FlipkartTrackingSyncBot({
+    shouldCancel: () => false,
+    onStatusChange: async (status, meta) => {
+      await updateRun({
+        status: status as DbTrackingSyncStatus,
+        message: (meta?.step as string) ?? (meta?.error as string) ?? undefined,
+        errorMessage: status === 'Failed' ? ((meta?.error as string) ?? 'Unknown error') : undefined,
+        otpSessionId: (meta?.otpSessionId as string) ?? undefined,
+      });
+    },
+    onProgress: async (progress) => {
+      await updateRun({
+        ordersScraped: progress.ordersScraped,
+        currentOrderId: progress.currentOrderId ?? undefined,
+        message: progress.message,
+      });
+    },
+    onNotification: async (type, title, message) => {
+      await prisma.notification.create({
+        data: { type, title, message, metadata: { runId, accountId } },
+      });
+    },
+  });
+
+  try {
+    await bot.launch(account.proxyUrl);
+    const result = await bot.run(account, period, runId);
+    await updateRun({
+      status: DbTrackingSyncStatus.Success,
+      ordersScraped: result.scraped,
+      message: `Done — ${result.scraped} order(s)`,
+    });
+    return { runId, scraped: result.scraped };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    await updateRun({ status: DbTrackingSyncStatus.Failed, errorMessage: message });
+    throw err;
+  } finally {
+    await bot.close().catch(() => {});
+  }
 }
 
 async function loop() {

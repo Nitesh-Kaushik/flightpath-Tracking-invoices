@@ -29,7 +29,38 @@ export const updateReturnRefund = asyncHandler(async (req: Request, res: Respons
   if (result) res.status(result.status).json(result.body);
 });
 
+/** Legacy/agent path: shallow My Orders scrape via DesktopAutomationJob TRACKING_SCRAPE */
 export const scrapeTracking = asyncHandler(async (req: Request, res: Response) => {
   const result = await trackingService.scrapeTracking(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});
+
+/** POST /sync — Tracking tab "Run": Orders → See All Updates (Vishal) */
+export const runSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.runTrackingSync(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});
+
+export const listSyncRuns = asyncHandler(async (req: Request, res: Response) => {
+  res.json(await trackingService.listTrackingSyncRuns(req.user!));
+});
+
+export const pendingOtp = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.getPendingOtp(req.user!, paramId(req), res);
+  if (result) res.status(result.status).json(result.body);
+});
+
+export const submitManualOtp = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.submitManualOtp(req.user!, paramId(req), req.body, res);
+  if (result) res.status(result.status).json(result.body);
+});
+
+export const cancelSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.cancelTrackingSync(req.user!, paramId(req));
+  res.status(result.status).json(result.body);
+});
+
+export const cancelAllSync = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.cancelAllTrackingSync(req.user!);
   res.status(result.status).json(result.body);
 });

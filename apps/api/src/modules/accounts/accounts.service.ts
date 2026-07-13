@@ -103,11 +103,28 @@ export async function exportAccounts(user: AuthUser, res: Response) {
 
 export async function createAccount(user: AuthUser, body: unknown) {
   const data = AccountSchema.parse(body);
-  const account = await accountsRepo.createAccount({
-    ...withEncryptedPassword(data),
-    ownerId: assignOwnerId(user),
-  });
-  return { status: 201 as const, body: stripSecrets(account) };
+  const email = data.email.trim().toLowerCase();
+  const scope = ownerScope(user);
+  const existing = await accountsRepo.findAccountByEmail(email);
+
+  if (existing && scope.ownerId && existing.ownerId !== scope.ownerId) {
+    return {
+      status: 409 as const,
+      body: { error: `An account with email ${email} already exists` },
+    };
+  }
+
+  const payload = withEncryptedPassword({ ...data, email });
+  const account = await accountsRepo.upsertAccount(
+    email,
+    { ...payload, ownerId: assignOwnerId(user) },
+    payload,
+  );
+
+  return {
+    status: existing ? (200 as const) : (201 as const),
+    body: stripSecrets(account),
+  };
 }
 
 export async function updateAccount(user: AuthUser, id: string, body: unknown, res: Response) {

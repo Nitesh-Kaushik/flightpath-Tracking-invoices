@@ -118,7 +118,13 @@ export class FlipkartSuperCoinScraper {
     await page.click("xpath=//button[normalize-space()='Request OTP']");
 
     const sessionId = await otpSessionManager.createSession(account.email);
-    const otp = await otpSessionManager.waitForOtp(sessionId);
+    otpSessionManager.startPlatformPoll(sessionId, account.email, account.otpKey);
+    let otp: string;
+    try {
+      otp = await otpSessionManager.waitForOtp(sessionId);
+    } finally {
+      otpSessionManager.stopPlatformPoll(sessionId);
+    }
 
     const otpInputs = page.locator("xpath=//input[@maxlength='1']");
     const count = await otpInputs.count();

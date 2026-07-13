@@ -15,25 +15,25 @@ TWO OPERATING MODES
 -------------------
 1) Local repo (PULL-AND-RUN)
    - Your own DB + services on this PC
-   - Login / gift / SuperCoin / checkout run Playwright here
-   - Good for development
+   - Login / gift / SuperCoin / checkout / tracking Run on this PC
+   - Good for development + verifying records update
 
 2) EXE or https://flipkart.flightpath.co.in
    - Data on VPS (Admin sees all; Member sees own)
-   - Playwright runs on YOUR PC via desktop-agent (not on VPS)
-   - Status / balances / orders sync back to server + show in portal and EXE
-   - Export Excel / invoice downloads save on THIS PC only
+   - Playwright on YOUR PC via desktop-agent
+   - Status syncs to server (portal + EXE)
+   - Export / invoice files save on THIS PC only
 
 DESKTOP EXE + LOCAL AGENT:
   team\BUILD-EXE.bat
-  team\RUN-EXE.bat          dashboard + agent (Chrome on this PC)
-  team\RUN-LOCAL-AGENT.bat  agent only
+  team\RUN-EXE.bat
+  team\RUN-LOCAL-AGENT.bat
 
-  Accounts tab: Login + "Refresh status" for current login Status.
-  Checkout/tracking agent jobs may need agent.json "databaseUrl" = same Postgres as portal.
+  Accounts: Login + "Refresh status"
+  Checkout / Tracking Sync: optional databaseUrl in agent.json
 
+VISHAL MERGE NOTES: docs\MERGE_VISHAL_SENIOR_MAIN.md
 LOGIN (local): admin@flipkart-suite.local / Admin@12345
-GUIDE: docs\TEAM_DEV_PLAYBOOK.md
-       docs\DESKTOP_CLIENT_EXE.md
+GUIDE: docs\TEAM_DEV_PLAYBOOK.md | docs\DESKTOP_CLIENT_EXE.md
 
 RULES: never push main as team (use PR); no Cursor traces; schema = lead

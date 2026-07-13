@@ -1,8 +1,13 @@
 import { Queue, Worker, Job } from 'bullmq';
-import { prisma, OrderRunStatus } from '@flipkart/database';
-import { FlipkartCheckoutBot, runAutomation, AutomationAction } from '@flipkart/automation';
-import { broadcastOrderStatus, broadcastNotification } from '../socket';
+import { prisma } from '@flipkart/database';
+import { runAutomation, AutomationAction, type TrackingSyncPeriod } from '@flipkart/automation';
 import { getRedisConnection } from '../shared/redis';
+import { isRedisAvailable } from '../shared/redis-health';
+import { handleOrderRunJobFailed, processOrderRunJob } from './order-run-processor';
+import {
+  handleTrackingSyncJobFailed,
+  processTrackingSyncJob,
+} from './tracking-sync-processor';
 
 const connection = getRedisConnection();
 const CONCURRENCY_KEY = 'concurrent_orders';
@@ -10,73 +15,44 @@ const CONCURRENCY_KEY = 'concurrent_orders';
 export const orderQueue = new Queue('order-runs', { connection });
 
 async function getConcurrencyLimit(): Promise<number> {
-  const setting = await prisma.systemSetting.findUnique({ where: { key: CONCURRENCY_KEY } });
-  return (setting?.value as { limit?: number })?.limit ?? 2;
+  try {
+    const setting = await prisma.systemSetting.findUnique({ where: { key: CONCURRENCY_KEY } });
+    return (setting?.value as { limit?: number })?.limit ?? 2;
+  } catch {
+    return 2;
+  }
 }
 
 export async function startWorker(): Promise<void> {
+  const redisOk = await isRedisAvailable();
+  if (!redisOk) {
+    console.warn(
+      '[worker] Redis unavailable — queue workers not started. Order runs and tracking sync run inline when you click Run.',
+    );
+    return;
+  }
+
   const concurrency = await getConcurrencyLimit();
 
   const worker = new Worker(
     'order-runs',
     async (job: Job<{ runId: string }>) => {
-      const { runId } = job.data;
-
-      const run = await prisma.orderRun.findUnique({
-        where: { id: runId },
-        include: {
-          card: true,
-          giftCard: true,
-          accounts: { include: { account: true }, orderBy: { sortOrder: 'asc' } },
-        },
-      });
-
-      if (!run) throw new Error(`OrderRun ${runId} not found`);
-
-      const account = run.accounts[0]?.account;
-      if (!account) throw new Error('No account linked to run');
-
-      const coupon = await prisma.coupon.findFirst({
-        where: { accountId: account.id, isActive: true },
-      });
-
-      const bot = new FlipkartCheckoutBot({
-        onStatusChange: async (status, meta) => {
-          await prisma.orderRun.update({ where: { id: runId }, data: { status } });
-          broadcastOrderStatus(runId, status, meta);
-        },
-        onNotification: async (type, title, message) => {
-          await prisma.notification.create({ data: { type, title, message, metadata: { runId } } });
-          broadcastNotification({ type, title, message, metadata: { runId } });
-        },
-      });
-
-      // Repeat loop per repeatCount
-      for (let i = 0; i < run.repeatCount; i++) {
-        await prisma.orderRun.update({
-          where: { id: runId },
-          data: { currentIteration: i + 1, status: OrderRunStatus.Queued },
-        });
-
-        await bot.execute({
-          run,
-          account,
-          coupon,
-        });
+      try {
+        return await processOrderRunJob(job.data.runId);
+      } catch (error) {
+        await handleOrderRunJobFailed(
+          job.data.runId,
+          error instanceof Error ? error : new Error(String(error)),
+        );
+        throw error;
       }
-
-      return { success: true, runId };
     },
     { connection, concurrency },
   );
 
   worker.on('failed', async (job: Job<{ runId: string }> | undefined, err: Error) => {
     if (!job) return;
-    await prisma.orderRun.update({
-      where: { id: job.data.runId },
-      data: { status: OrderRunStatus.Failed, errorMessage: err.message },
-    });
-    broadcastOrderStatus(job.data.runId, 'Failed', { error: err.message });
+    await handleOrderRunJobFailed(job.data.runId, err);
   });
 
   console.log(`Order worker started with concurrency=${concurrency}`);
@@ -119,6 +95,36 @@ export async function startWorker(): Promise<void> {
   });
 
   console.log('SuperCoin refresh worker started');
+
+  /**
+   * Tracking sync worker — Tracking tab "Run" button.
+   *
+   * Triggered by POST /api/tracking/sync → tracking-queue.ts
+   * Logs into the account (email + OTP, manual entry like checkout bot) then
+   * walks My Orders → See All Updates, saving TrackingEntry rows as it goes.
+   */
+  const trackingWorker = new Worker(
+    'tracking-sync',
+    async (job: Job<{ runId: string; accountId: string; period: TrackingSyncPeriod }>) => {
+      try {
+        return await processTrackingSyncJob(job.data.runId, job.data.accountId, job.data.period);
+      } catch (error) {
+        await handleTrackingSyncJobFailed(
+          job.data.runId,
+          error instanceof Error ? error : new Error(String(error)),
+        );
+        throw error;
+      }
+    },
+    { connection, concurrency: 2 },
+  );
+
+  trackingWorker.on('failed', async (job: Job<{ runId: string }> | undefined, err: Error) => {
+    if (!job) return;
+    await handleTrackingSyncJobFailed(job.data.runId, err);
+  });
+
+  console.log('Tracking sync worker started');
 }
 
 if (require.main === module) {

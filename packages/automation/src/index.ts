@@ -12,10 +12,27 @@
 export { FlipkartCheckoutBot } from './flipkart-checkout-bot';
 export type { BotCallbacks, OrderRunContext } from './flipkart-checkout-bot';
 export { otpSessionManager, extractOtpFromSms, FLIPKART_OTP_REGEX } from './otp-session-manager';
+export { isOtpPlatformConfigured } from './otp-platform-client';
+export {
+  isInstamailWebmailConfigured,
+  instamailWebmailLoginUrl,
+  extractOtpFromEmailText,
+} from './instamail-otp-client';
+export {
+  bankOfferSessionManager,
+  type BankOfferOption,
+} from './bank-offer-session-manager';
 export { encrypt, decrypt, decryptCard, decryptGiftCard } from './crypto';
 export { parseInvoicePdf, invoicesToExcel } from './invoice-parser';
 export type { ParsedInvoice } from './invoice-parser';
 export { FlipkartTrackingScraper } from './tracking-scraper';
+export { FlipkartTrackingSyncBot, TrackingSyncCancelledError } from './flipkart-tracking-sync';
+export type {
+  TrackingSyncPeriod,
+  TrackingSyncStatus,
+  TrackingSyncProgress,
+  TrackingSyncCallbacks,
+} from './flipkart-tracking-sync';
 export {
   FlipkartAccountBalanceScraper,
   FlipkartSuperCoinScraper,

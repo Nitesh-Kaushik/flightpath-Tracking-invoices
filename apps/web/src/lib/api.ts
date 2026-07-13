@@ -57,8 +57,18 @@ export async function apiFetch<T = unknown>(
     const text = await res.text();
     let message = text;
     try {
-      const parsed = JSON.parse(text) as { error?: string; message?: string };
-      message = parsed.error ?? parsed.message ?? text;
+      const parsed = JSON.parse(text) as {
+        error?: string;
+        message?: string;
+        details?: { fieldErrors?: Record<string, string[]> };
+      };
+      if (parsed.details?.fieldErrors) {
+        const fieldMsgs = Object.entries(parsed.details.fieldErrors)
+          .flatMap(([field, msgs]) => msgs.map((m) => `${field}: ${m}`));
+        if (fieldMsgs.length) message = fieldMsgs.join('; ');
+      } else {
+        message = parsed.error ?? parsed.message ?? text;
+      }
     } catch {
       /* keep raw text */
     }
