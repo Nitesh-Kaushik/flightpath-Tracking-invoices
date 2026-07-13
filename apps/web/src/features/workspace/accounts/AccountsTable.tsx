@@ -21,7 +21,7 @@
  * =============================================================================
  */
 import { Trash2 } from 'lucide-react';
-import type { Account } from './types';
+import { formatAccountType, type Account } from './types';
 
 interface Props {
   loading: boolean;
@@ -85,7 +85,7 @@ export function AccountsTable({
                 <td className="p-3">{row.gmail ?? '—'}</td>
                 <td className="p-3">{row.mobile ?? '—'}</td>
                 <td className="p-3 font-mono text-xs">{row.otpKey ?? '—'}</td>
-                <td className="p-3">{row.accountType}</td>
+                <td className="p-3">{formatAccountType(row.accountType)}</td>
                 <td className="p-3">
                   <span className={row.status === 'Active' ? 'text-green-400' : 'text-red-400'}>{row.status}</span>
                 </td>

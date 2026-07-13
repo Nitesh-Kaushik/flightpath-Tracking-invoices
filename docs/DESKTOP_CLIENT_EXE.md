@@ -1,7 +1,8 @@
 # Desktop Client (Windows EXE) — Architecture & MVP Plan
 
-**Status:** Proposal (2026-06-24)  
-**Scope:** Operator-facing Windows installer that syncs with the VPS Flipkart API and retrieves OTPs from the SMS OTP platform.
+**Status:** Phase 0 smoke client shipped (2026-07-13); full operator EXE still planned  
+**Phase 0 (now):** `desktop-client/` + `team\BUILD-EXE.bat` / `RUN-EXE.bat` — login + load accounts against **Local** or **VPS** (data loading only, no Playwright yet).  
+**Scope (full):** Operator-facing Windows installer that syncs with the VPS Flipkart API and retrieves OTPs from the SMS OTP platform.
 
 ---
 

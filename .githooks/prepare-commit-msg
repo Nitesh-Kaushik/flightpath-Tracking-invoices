@@ -1,0 +1,20 @@
+#!/bin/sh
+# Strip Cursor / AI co-author trailers from commit messages (team policy: no Cursor traces).
+# Installed via: npm run hooks:install  →  git config core.hooksPath .githooks
+#
+# Git calls: prepare-commit-msg <msg-file> [source] [sha1]
+
+MSG_FILE="$1"
+[ -f "$MSG_FILE" ] || exit 0
+
+# Remove common AI attribution lines (case-insensitive where practical)
+# Portable: use sed; on Windows Git Bash / Git for Windows provides this.
+tmp="${MSG_FILE}.tmp.$$"
+grep -viE '^[[:space:]]*(Co-authored-by:[[:space:]]*Cursor|Made-with:[[:space:]]*Cursor|Made with Cursor|Generated with (Claude|Cursor|Copilot)|Co-authored-by:[[:space:]]*claude)' "$MSG_FILE" > "$tmp" 2>/dev/null
+if [ -s "$tmp" ] || [ -f "$tmp" ]; then
+  mv "$tmp" "$MSG_FILE"
+else
+  rm -f "$tmp"
+fi
+
+exit 0

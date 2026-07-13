@@ -29,7 +29,8 @@ import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
 import { assertOwnsRecord } from '../../shared/services/ownership';
 import { isOtpPlatformConfigured, otpPlatformFetch } from '../../shared/services/otp-platform';
 import { enqueueSupercoinRefresh } from '../../jobs/queues/supercoin-queue';
-import { AccountObjectSchema, AccountSchema, ImportAccountsSchema, LoginAccountsSchema, RefreshBalancesSchema } from './accounts.validators';
+import { AccountObjectSchema, AccountFieldsSchema, AccountSchema, ImportAccountsSchema, LoginAccountsSchema, RefreshBalancesSchema } from './accounts.validators';
+import { resolveAccountType } from '../../shared/utils/account-type';
 import * as accountsRepo from './accounts.repository';
 
 function stripSecrets<T extends { password?: string; passwordEnc?: string | null }>(row: T) {
@@ -43,7 +44,36 @@ function withEncryptedPassword<T extends { password?: string }>(row: T) {
   return { ...rest, password: '', passwordEnc: encryptAccountPassword(password) };
 }
 
+/**
+ * Once per API process: fix Type column for rows stuck as bare Gmail from old
+ * import defaults (Webmail→Gmail bug). Safe to re-run; only updates when
+ * resolveAccountType() differs from the stored enum.
+ */
+const reclassifiedScopes = new Set<string>();
+
+async function reclassifyAccountTypesOnce(user: AuthUser) {
+  const scope = ownerScope(user);
+  const key = scope.ownerId ?? `role:${user.role}`;
+  if (reclassifiedScopes.has(key)) return;
+  reclassifiedScopes.add(key);
+
+  const accounts = await accountsRepo.findAccounts(scope);
+  for (const a of accounts) {
+    const next = resolveAccountType({
+      accountType: a.accountType,
+      email: a.email,
+      domainEmail: a.domainEmail,
+      gmail: a.gmail,
+      url: a.url,
+    });
+    if (next !== a.accountType) {
+      await accountsRepo.updateAccount(a.id, { accountType: next });
+    }
+  }
+}
+
 export async function listAccounts(user: AuthUser) {
+  await reclassifyAccountTypesOnce(user);
   const accounts = await accountsRepo.findAccounts(ownerScope(user));
   return accounts.map(stripSecrets);
 }
@@ -81,8 +111,29 @@ export async function createAccount(user: AuthUser, body: unknown) {
 
 export async function updateAccount(user: AuthUser, id: string, body: unknown, res: Response) {
   if (!(await assertOwnsRecord(user, 'account', id, res))) return null;
-  const data = AccountObjectSchema.partial().parse(body);
-  const update = data.password ? withEncryptedPassword(data as { password: string }) : data;
+  const data = AccountFieldsSchema.partial().parse(body);
+  const update: Record<string, unknown> = data.password
+    ? withEncryptedPassword(data as { password: string })
+    : { ...data };
+
+  if (
+    data.accountType !== undefined ||
+    data.email !== undefined ||
+    data.domainEmail !== undefined ||
+    data.gmail !== undefined ||
+    data.url !== undefined
+  ) {
+    const existing = await accountsRepo.findAccountsByIds([id], {});
+    const current = existing[0];
+    update.accountType = resolveAccountType({
+      accountType: data.accountType ?? current?.accountType,
+      email: data.email ?? current?.email,
+      domainEmail: data.domainEmail !== undefined ? data.domainEmail : current?.domainEmail,
+      gmail: data.gmail !== undefined ? data.gmail : current?.gmail,
+      url: data.url ?? current?.url,
+    });
+  }
+
   const account = await accountsRepo.updateAccount(id, update);
   return { status: 200 as const, body: stripSecrets(account) };
 }
@@ -134,8 +185,10 @@ export async function syncOtpKeys(user: AuthUser) {
 }
 
 const IMPORT_TEMPLATE_CSV = `email,domain_email,gmail,mobile,otp_key,password,account_type,url,proxy_url,manual_otp
-flipkart1@example.com,,,+919876543210,,YourPassword123,gmail,https://www.flipkart.com,,false
+flipkart1@gmail.com,,,+919876543210,,YourPassword123,gmail,https://www.flipkart.com,,false
 flipkart2@example.com,,backup@gmail.com,,,YourPassword123,gmail_redirect,https://www.flipkart.com,,false
+user@mycustomdomain.com,,,,,admin123,domain_main,https://www.flipkart.com,,false
+shop@rediffmail.com,,,,,admin123,rediff,https://mail.rediff.com,,false
 `;
 
 export function getImportTemplate(res: Response) {

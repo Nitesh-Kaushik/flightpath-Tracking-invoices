@@ -97,11 +97,20 @@ CSV: `coupon`, `account` (email).
 
 ---
 
-## 6. CSV import (Accounts)
+## 5. CSV import (Accounts)
 
 Columns: `email`, `domain_email`, `gmail`, `mobile`, `otp_key`, `password`, `account_type`, `url`, `proxy_url`, `manual_otp`
 
-Default account type in import mapping: **Webmail**.
+**Type column (auto if `account_type` missing):**
+
+| Detected from | Type shown |
+|---------------|------------|
+| `@gmail.com` / `@googlemail.com` / google URL | **Gmail** |
+| Gmail + `domain_email` / redirect pattern | **Gmail Redirect** |
+| Custom domain email (or former “Webmail”) | **Domain Main** |
+| `@rediffmail.com` / rediff URL | **Rediff** |
+
+Explicit CSV values: `gmail`, `gmail_redirect`, `domain_main`, `rediff`
 
 Sample: `docs/samples/sample_accounts.csv`
 

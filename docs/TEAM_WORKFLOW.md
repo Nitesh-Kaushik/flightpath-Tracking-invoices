@@ -64,13 +64,26 @@ See [AUTOMATION-PACKAGE.md](knowledge-base/06-automation/AUTOMATION-PACKAGE.md) 
 
 ## 2. Daily rhythm
 
-### Everyone (start of day)
+### Windows (recommended)
+
+| When | Bat |
+|------|-----|
+| Start of day | `team\PULL-AND-RUN.bat` |
+| DB down (`localhost:5432`) | `team\START-DB.bat` |
+| Sync `main` into feature branch | `team\MERGE.bat` |
+| Ship | `team\PUSH.bat` |
+| Smoke Local/VPS accounts | `team\RUN-EXE.bat` |
+
+Details: [TEAM_DEV_PLAYBOOK.md](./TEAM_DEV_PLAYBOOK.md) · `team\README.txt`
+
+### Everyone (start of day, manual)
 
 ```bash
 git checkout main
 git pull origin main
 npm ci                    # if package-lock.json changed since yesterday
 npm run db:push           # if schema changed on main
+npm run hooks:install     # ensure Cursor attribution hooks are active
 ```
 
 ### Start a task

@@ -160,7 +160,11 @@ echo   INSTALL DONE
 echo  ============================================================
 echo   Project: !REPO_ROOT!
 echo   Daily:   team\PULL-AND-RUN.bat
+echo   DB only: team\START-DB.bat
+echo   Merge:   team\MERGE.bat
 echo   Push:    team\PUSH.bat
+echo   Smoke:   team\BUILD-EXE.bat  then  team\RUN-EXE.bat
+echo   Guide:   docs\TEAM_DEV_PLAYBOOK.md
 echo  ============================================================
 echo.
 pause

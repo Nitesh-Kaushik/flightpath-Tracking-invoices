@@ -4,10 +4,23 @@ Production-ready monorepo for Flipkart e-commerce automation: admin dashboard, B
 
 ## Quick Start
 
+**Windows team (recommended):**
+
+| Bat | Purpose |
+|-----|---------|
+| `team\INSTALL.bat` | First-time setup |
+| `team\PULL-AND-RUN.bat` | Pull + Postgres/Redis + start app |
+| `team\START-DB.bat` | Fix `localhost:5432` / `db:push` |
+| `team\MERGE.bat` | Merge `main` into your branch |
+| `team\PUSH.bat` | Build, commit, push, open PR |
+| `team\BUILD-EXE.bat` / `RUN-EXE.bat` | Smoke test Local + VPS data loading |
+
+See `team\README.txt` and [docs/TEAM_DEV_PLAYBOOK.md](docs/TEAM_DEV_PLAYBOOK.md).
+
 ```bash
-# Prerequisites: Node 20+, PostgreSQL, Redis, Playwright browsers
+# Prerequisites: Node 20+, Docker Desktop (Postgres+Redis), Playwright browsers
 cp .env.example .env
-npm install
+npm ci
 npm run db:generate
 npm run db:push
 

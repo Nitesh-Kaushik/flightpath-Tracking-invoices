@@ -10,6 +10,10 @@ coverage/
 Thumbs.db
 __pycache__/
 *.pyc
+desktop-client/build/
+desktop-client/dist/
+desktop-client/*.spec
+team/dist/
 apps/api/uploads/
 apps/web/.next/
 packages/*/dist/

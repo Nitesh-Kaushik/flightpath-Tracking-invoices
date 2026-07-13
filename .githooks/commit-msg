@@ -1,0 +1,17 @@
+#!/bin/sh
+# Reject commits that still contain Cursor attribution after prepare-commit-msg.
+# Team policy: no Cursor / AI co-author traces in git history.
+
+MSG_FILE="$1"
+[ -f "$MSG_FILE" ] || exit 0
+
+if grep -qiE 'Co-authored-by:[[:space:]]*Cursor|Made-with:[[:space:]]*Cursor|Made with Cursor' "$MSG_FILE"; then
+  echo ""
+  echo "[hooks] Commit blocked: Cursor attribution found in message."
+  echo "        Remove Co-authored-by / Made-with Cursor lines and retry."
+  echo "        Also turn off: Cursor Settings → Agents → Attribution"
+  echo ""
+  exit 1
+fi
+
+exit 0

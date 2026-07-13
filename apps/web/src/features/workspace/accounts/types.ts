@@ -2,23 +2,37 @@
  * =============================================================================
  * FILE: types.ts
  * TAB:  Flipkart Accounts
- * OWNER: Ritik (primary) — Issue #4
  *
- * WHAT: Shared TypeScript types and constants for the Accounts tab.
- *       Import these in other files in this folder — do not duplicate types.
- *
- * TEAM FAQ:
- *   Q: Where is "30 per page" defined?
- *   A: ACCOUNTS_PAGE_SIZE below — must match API LoginAccountsSchema max (30).
- *
- *   Q: What is storageState?
- *   A: Not in this file — it's on the DB Account row after Playwright login.
- *      SuperCoins tab uses it via hasSession flag from /api/accounts/balances.
+ * Account types (Type column):
+ *   Gmail | Gmail Redirect | Domain Main | Rediff
+ * Server resolves type from account_type CSV or email/url/domain_email on import.
  * =============================================================================
  */
 
 /** Max accounts shown per page AND max ids sent in one login batch. */
 export const ACCOUNTS_PAGE_SIZE = 30;
+
+/** Display labels for Prisma AccountType enum values (empty = auto-detect on server) */
+export const ACCOUNT_TYPE_OPTIONS = [
+  { value: '', label: 'Auto (from email / URL)' },
+  { value: 'Gmail', label: 'Gmail' },
+  { value: 'Gmail Redirect', label: 'Gmail Redirect' },
+  { value: 'Domain Main', label: 'Domain Main' },
+  { value: 'Rediff', label: 'Rediff' },
+] as const;
+
+export function formatAccountType(type: string | undefined | null): string {
+  if (!type) return '—';
+  const map: Record<string, string> = {
+    Gmail: 'Gmail',
+    GmailRedirect: 'Gmail Redirect',
+    'Gmail Redirect': 'Gmail Redirect',
+    DomainMain: 'Domain Main',
+    'Domain Main': 'Domain Main',
+    Rediff: 'Rediff',
+  };
+  return map[type] ?? type;
+}
 
 /** Row shape returned by GET /api/accounts (passwords never included). */
 export interface Account {
@@ -64,7 +78,7 @@ export const emptyAccountForm = (): AccountFormState => ({
   password: '',
   domainEmail: '',
   gmail: '',
-  accountType: 'Gmail',
+  accountType: '',
   url: 'https://www.flipkart.com',
   proxyUrl: '',
   manualOtp: false,

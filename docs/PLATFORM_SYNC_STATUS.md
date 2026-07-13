@@ -30,7 +30,7 @@ Reference: `C:\Users\virrd\Downloads\AUTOMATION SCREENSHOTS (2)` → copies in `
 | Login (same-origin API, no CORS fail) | ✅ | `apps/web/src/lib/api-base.ts`, `next.config.js` |
 | OTP admin unified login | ✅ | `apps/api/src/routes/auth.ts` |
 | Accounts: mobile, otpKey, import CSV | ✅ | `workspace/accounts` |
-| Account import snake_case types | ✅ | `apps/api/src/lib/account-type.ts` |
+| Account import snake_case types | ✅ | `apps/api/src/shared/utils/account-type.ts` (Gmail / Gmail Redirect / Domain Main / Rediff) |
 | Sync OTP keys + mobile from OTP platform | ✅ | `POST /api/accounts/sync-otp-keys` |
 | Coupons import | ✅ | `docs/samples/flipkart-sample-coupons.csv` |
 | Cards / gift cards import | ✅ | `docs/samples/cards_sample.csv`, `sample_gifts.csv` |
@@ -39,7 +39,7 @@ Reference: `C:\Users\virrd\Downloads\AUTOMATION SCREENSHOTS (2)` → copies in `
 | SMS OTP admin panel in Flipkart | ✅ | `workspace/sms-apk` |
 | OTP platform proxy | ✅ | `/api/otp-platform/*` |
 | Sample CSVs (all README files) | ✅ | `docs/samples/` (5 files) |
-| Desktop EXE client | 📋 Planned | `docs/DESKTOP_CLIENT_EXE.md` |
+| Desktop EXE client | ✅ Phase 0 smoke | `desktop-client/` + `team\BUILD-EXE.bat` — full Playwright EXE still planned (`docs/DESKTOP_CLIENT_EXE.md`) |
 
 ---
 

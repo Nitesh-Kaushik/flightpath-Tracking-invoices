@@ -5,19 +5,12 @@
  * FILE: AccountCreateModal.tsx
  * TAB:  Flipkart Accounts
  *
- * WHAT: Popup form for adding ONE account manually (alternative to CSV import).
- *       Submits to POST /api/accounts via use-accounts-page.handleCreate.
- *
- * FIELDS:
- *   email, password (required)
- *   domainEmail, gmail, url, proxyUrl, mobile, otpKey (optional)
- *   accountType: Gmail | Gmail Redirect | Domain Main
- *   manualOtp: if checked, Playwright waits for human OTP instead of APK
- *
- * TEAM: To add a field, update types.ts AccountFormState + API AccountSchema + this form.
+ * accountType options: Gmail | Gmail Redirect | Domain Main | Rediff
+ * On import, server also auto-detects type from email / domain_email / url.
  * =============================================================================
  */
 import type { AccountFormState } from './types';
+import { ACCOUNT_TYPE_OPTIONS } from './types';
 
 interface Props {
   form: AccountFormState;
@@ -41,9 +34,9 @@ export function AccountCreateModal({ form, onChange, onSubmit, onClose }: Props)
         ))}
         <select value={form.accountType} onChange={(e) => onChange({ ...form, accountType: e.target.value })}
           className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm">
-          <option value="Gmail">Gmail</option>
-          <option value="Gmail Redirect">Gmail Redirect</option>
-          <option value="Domain Main">Domain Main</option>
+          {ACCOUNT_TYPE_OPTIONS.map((opt) => (
+            <option key={opt.label} value={opt.value}>{opt.label}</option>
+          ))}
         </select>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={form.manualOtp} onChange={(e) => onChange({ ...form, manualOtp: e.target.checked })} />

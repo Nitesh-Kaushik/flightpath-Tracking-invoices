@@ -4,18 +4,25 @@ Thank you for contributing to the Flipkart Automation Suite.
 
 ## Quick start
 
+**Windows:** `team\INSTALL.bat` then `team\PULL-AND-RUN.bat` (see `team\README.txt`).
+
 ```bash
 git clone https://github.com/FlightPath-Infogain/flipkart-automation-suite.git
 cd flipkart-automation-suite
-npm install
+npm ci
 cp .env.example .env
+npm run hooks:install
 npm run db:push && npm run db:seed
-npm run dev
+npm run dev -w @flipkart/api -- --worker   # terminal 1
+npm run dev -w @flipkart/web               # terminal 2
 ```
 
 Open http://localhost:3000 — login `admin@flipkart-suite.local` / `Admin@12345`
 
-## Team workflow (lead + 2 developers)
+**File map + bats:** [docs/TEAM_DEV_PLAYBOOK.md](docs/TEAM_DEV_PLAYBOOK.md)  
+**Smoke EXE (local/VPS data):** `team\BUILD-EXE.bat` → `team\RUN-EXE.bat`
+
+## Team workflow (lead + developers)
 
 | Person | GitHub | Role |
 |--------|--------|------|
@@ -52,8 +59,9 @@ Use **Node 20** (`nvm use` reads `.nvmrc`). Prefer `npm ci` over `npm install` w
 | `packages/automation/src/tracking-scraper.ts` | Ritik | Order tracking scrape |
 | `packages/automation/src/invoice-parser.ts` | Ritik | Invoice PDF parse |
 | `apps/api/src/worker.ts` | Vishal + Ritik | BullMQ handlers (coordinate on PR) |
-| `apps/api/src/routes/` | Ritik | REST API endpoints |
-| `apps/web/src/app/` | Ritik | Dashboard pages |
+| `apps/api/src/modules/` | Ritik | REST API feature modules |
+| `apps/web/src/app/` + `features/` | Ritik | Dashboard pages |
+| `desktop-client/` | Team | Smoke EXE (login + accounts) |
 | `packages/database/prisma/` | Virender | Database schema |
 
 ## Full reference

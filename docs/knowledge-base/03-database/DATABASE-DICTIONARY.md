@@ -50,7 +50,7 @@ One row per user. Boolean flags for sidebar modules.
 | otpKey | string? | FP- key from OTP platform |
 | password | string | Legacy plaintext (migrate away) |
 | passwordEnc | string? | AES encrypted Flipkart password |
-| accountType | AccountType | Gmail, GmailRedirect, DomainMain |
+| accountType | AccountType | Gmail, GmailRedirect, DomainMain, Rediff |
 | proxyUrl | string? | Playwright proxy |
 | storageState | JSON? | Playwright session blob |
 | superCoinBalance | int? | Cached balance |

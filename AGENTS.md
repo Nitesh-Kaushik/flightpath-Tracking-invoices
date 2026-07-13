@@ -1,6 +1,7 @@
 # AI Agent Guide — Commerce Automation Platform
 
-**Start here.** Full knowledge base: [`docs/knowledge-base/README.md`](docs/knowledge-base/README.md)
+**Start here.** Full knowledge base: [`docs/knowledge-base/README.md`](docs/knowledge-base/README.md)  
+**Human team playbook (bats + file map):** [`docs/TEAM_DEV_PLAYBOOK.md`](docs/TEAM_DEV_PLAYBOOK.md)
 
 ## What this is
 
@@ -16,6 +17,8 @@ Monorepo (`flipkart-automation-suite`) for Flipkart commerce automation: multi-a
 | API | `apps/api` | Express on `:4000`, feature modules in `src/modules/` |
 | DB | `packages/database` | Prisma schema `prisma/schema.prisma` |
 | RPA | `packages/automation` | Playwright bots, crypto, OTP manager |
+| Smoke EXE | `desktop-client/` | Phase 0 login + accounts vs Local/VPS |
+| Team bats | `team\` | INSTALL, PULL-AND-RUN, START-DB, MERGE, PUSH, BUILD/RUN-EXE |
 | Deploy | `scripts/deploy-to-vps.ps1` | Tar deploy to `flightpath-vps` |
 
 ## Before changing code

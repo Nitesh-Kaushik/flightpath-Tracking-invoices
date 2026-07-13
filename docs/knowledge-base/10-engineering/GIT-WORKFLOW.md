@@ -22,10 +22,11 @@
 - Imperative mood: "Add inventory module API"
 - One logical change per commit when possible
 - Never commit: `.env`, `*.tgz`, secrets
-- After clone, run `npm run hooks:install` (or `setup-dev` script) so `.githooks/prepare-commit-msg` strips any injected trailers
+- After clone, run `npm run hooks:install` (or `setup-dev` / `PULL-AND-RUN.bat`) so:
+  - `.githooks/prepare-commit-msg` strips Cursor / AI co-author trailers
+  - `.githooks/commit-msg` **blocks** the commit if Cursor attribution remains
 
-
-Turn off **Settings → Agents → Attribution → Commit attribution** so the agent does not inject co-author lines. The repo hook is a backup if attribution is still added.
+Turn off **Cursor Settings → Agents → Attribution → Commit attribution** so the agent does not inject co-author lines. The repo hooks are the backup. **Team policy: no Cursor traces in git history.**
 
 ## Pull requests
 

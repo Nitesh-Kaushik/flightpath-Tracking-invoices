@@ -108,6 +108,7 @@ export function useAccountsPage() {
         method: 'POST',
         body: JSON.stringify({
           ...form,
+          accountType: form.accountType.trim() || undefined,
           domainEmail: form.domainEmail.trim() || null,
           gmail: form.gmail.trim() || null,
           proxyUrl: form.proxyUrl.trim() || null,
@@ -134,7 +135,7 @@ export function useAccountsPage() {
         mobile: r.mobile || r.mobile_no || undefined,
         otpKey: r.otp_key || r.otpKey || undefined,
         password: r.password || '',
-        accountType: r.account_type ?? r.accountType ?? 'Webmail',
+        accountType: r.account_type ?? r.accountType ?? undefined,
         url: r.url && String(r.url).trim() ? r.url : 'https://www.flipkart.com',
         proxyUrl: r.proxy_url || r.proxyUrl || undefined,
         manualOtp: r.manual_otp === 'True' || r.manual_otp === 'true' || r.manual_otp === true || r.manual_otp === '1',

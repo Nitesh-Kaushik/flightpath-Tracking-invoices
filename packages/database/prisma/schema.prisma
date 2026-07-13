@@ -93,6 +93,7 @@ enum AccountType {
   Gmail
   GmailRedirect @map("Gmail Redirect")
   DomainMain    @map("Domain Main")
+  Rediff
 }
 
 enum AccountStatus {

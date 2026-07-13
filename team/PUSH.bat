@@ -2,14 +2,14 @@
 setlocal EnableExtensions EnableDelayedExpansion
 title Flipkart Suite - Push My Work
 color 0E
-
-set "ROOT=%~dp0.."
-cd /d "%ROOT%"
+call "%~dp0_common.bat"
 
 echo.
 echo  ============================================================
 echo   PUSH YOUR WORK TO GITHUB (for Virender to merge)
 echo  ============================================================
+echo   No Cursor / AI co-author lines in commits ^(hooks strip them^).
+echo   Prefer: team\MERGE.bat first so your branch includes latest main.
 echo.
 
 where git >nul 2>&1 || (echo [ERROR] Git not found. && pause && exit /b 1)
@@ -64,10 +64,10 @@ if "%COMMITMSG%"=="" (
   exit /b 1
 )
 
-echo [3/4] Committing...
+echo [3/4] Committing ^(hooks strip Cursor attribution^)...
 git commit -m "%COMMITMSG%"
 if errorlevel 1 (
-  echo [ERROR] Commit failed.
+  echo [ERROR] Commit failed. If hooks complained about Cursor lines, remove them and retry.
   pause
   exit /b 1
 )
