@@ -39,7 +39,7 @@ Reference: `C:\Users\virrd\Downloads\AUTOMATION SCREENSHOTS (2)` → copies in `
 | SMS OTP admin panel in Flipkart | ✅ | `workspace/sms-apk` |
 | OTP platform proxy | ✅ | `/api/otp-platform/*` |
 | Sample CSVs (all README files) | ✅ | `docs/samples/` (5 files) |
-| Desktop EXE client | ✅ Phase 0 smoke | `desktop-client/` + `team\BUILD-EXE.bat` — full Playwright EXE still planned (`docs/DESKTOP_CLIENT_EXE.md`) |
+| Desktop EXE client | ✅ Phase 1 shell | `desktop-client/main.py` — full web UI in EXE; data on server; Member/Admin RBAC. Build: `team\BUILD-EXE.bat` |
 
 ---
 

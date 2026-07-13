@@ -16,6 +16,7 @@ import { otpSessionsRouter } from './modules/otp-sessions';
 import { inventoryRouter } from './modules/inventory';
 import { tenantsRouter } from './modules/tenants';
 import { otpPlatformRouter } from './modules/otp-platform';
+import { desktopRouter } from './modules/desktop';
 import { errorHandler } from './shared/middleware/error-handler';
 import { requireAuth } from './shared/middleware/auth';
 import { env } from './config/env';
@@ -30,8 +31,10 @@ export function createApp() {
         primary,
         primary.replace('flightpath.com', 'flightpath.co.in'),
         'http://localhost:3000',
+        'http://127.0.0.1:3000',
       ]);
-      if (!origin || allowed.has(origin)) callback(null, true);
+      // Desktop WebView / file origins occasionally send null
+      if (!origin || origin === 'null' || allowed.has(origin)) callback(null, true);
       else callback(null, primary);
     },
     credentials: true,
@@ -45,6 +48,7 @@ export function createApp() {
   app.use('/api/webhook', webhookRouter);
   app.use('/api/otp-sessions', otpSessionsRouter);
   app.use('/api/otp-platform', otpPlatformRouter);
+  app.use('/api/desktop', desktopRouter);
 
   app.use('/api/order-runs', requireAuth, orderRunsRouter);
   app.use('/api/accounts', accountsRouter);

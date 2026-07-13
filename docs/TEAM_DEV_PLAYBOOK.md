@@ -14,7 +14,8 @@
 | DB only down | `team\START-DB.bat` | Fix `localhost:5432` / `db:push` |
 | Sync main into branch | `team\MERGE.bat` | `git merge origin/main` on your feature branch |
 | Ship work | `team\PUSH.bat` | Build → commit → push → open PR URL |
-| Smoke local/VPS data | `team\BUILD-EXE.bat` then `team\RUN-EXE.bat` | Login + load accounts GUI/EXE |
+| Full desktop EXE | `team\BUILD-EXE.bat` then `team\RUN-EXE.bat` | Same UI as website; data on server |
+| Lead: git + VPS | `team\UPLOAD-GIT-VPS.bat` | Commit, push, deploy |
 | Production | Lead only: `scripts\deploy-to-vps.ps1` | Tar deploy to VPS |
 
 Login (local): `admin@flipkart-suite.local` / `Admin@12345`  
@@ -38,7 +39,7 @@ Web: http://localhost:3000 · API: http://localhost:4000
 | **Database schema** | `packages/database/prisma/schema.prisma` — **lead merges only** |
 | **Dashboard pages (routes)** | `apps/web/src/app/workspace/*/page.tsx`, `apps/web/src/app/management/*/page.tsx` |
 | **Env / secrets template** | `.env.example` (never commit `.env`) |
-| **Desktop smoke EXE** | `desktop-client/smoke_client.py`, `desktop-client/api_client.py` |
+| **Desktop EXE** | `desktop-client/main.py` (full dashboard shell) |
 | **Team scripts** | `team\*.bat`, `team\README.txt` |
 | **Deploy** | `scripts/deploy-to-vps.ps1` (lead) |
 
@@ -75,7 +76,7 @@ apps/api/src/modules/<feature>/
 | UI | http://localhost:3000 | https://flipkart.flightpath.co.in |
 | API | http://localhost:4000 | https://api.flipkart.flightpath.co.in (or web `/api`) |
 | Chrome / Playwright window | Runs on **your PC** (API with `--worker`) | Runs on **server** (you won’t see Chrome) |
-| Data loading smoke | `team\RUN-EXE.bat` → Local preset | Same EXE → VPS preset |
+| Full dashboard EXE | `team\RUN-EXE.bat` → Local or VPS | Same — Member sees own data only |
 
 For Login/Gift Cards with a visible Chrome window, use local (`PULL-AND-RUN`). Full operator EXE with local automation is planned in `docs/DESKTOP_CLIENT_EXE.md` (Phase 0 smoke is the current EXE).
 

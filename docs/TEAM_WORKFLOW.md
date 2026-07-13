@@ -72,7 +72,8 @@ See [AUTOMATION-PACKAGE.md](knowledge-base/06-automation/AUTOMATION-PACKAGE.md) 
 | DB down (`localhost:5432`) | `team\START-DB.bat` |
 | Sync `main` into feature branch | `team\MERGE.bat` |
 | Ship | `team\PUSH.bat` |
-| Smoke Local/VPS accounts | `team\RUN-EXE.bat` |
+| Smoke Local/VPS / full EXE | `team\RUN-EXE.bat` / `BUILD-EXE.bat` |
+| Lead: git + VPS | `team\UPLOAD-GIT-VPS.bat` |
 
 Details: [TEAM_DEV_PLAYBOOK.md](./TEAM_DEV_PLAYBOOK.md) · `team\README.txt`
 

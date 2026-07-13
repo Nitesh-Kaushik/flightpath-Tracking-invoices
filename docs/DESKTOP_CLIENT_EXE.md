@@ -1,7 +1,9 @@
 # Desktop Client (Windows EXE) — Architecture & MVP Plan
 
-**Status:** Phase 0 smoke client shipped (2026-07-13); full operator EXE still planned  
-**Phase 0 (now):** `desktop-client/` + `team\BUILD-EXE.bat` / `RUN-EXE.bat` — login + load accounts against **Local** or **VPS** (data loading only, no Playwright yet).  
+**Status:** Phase 1 operator shell shipped (2026-07-13)  
+**Phase 1 (now):** `desktop-client/main.py` + `team\BUILD-EXE.bat` — **full dashboard** embedded via WebView (same UI as `apps/web`). Login with Member/Admin credentials; **all data on server**; RBAC (admin = all, member = own).  
+**Phase 0 smoke** remains available as alias.  
+**Later:** local Playwright agent so Login Chrome always opens on the operator PC while data stays on VPS (`docs` roadmap below).  
 **Scope (full):** Operator-facing Windows installer that syncs with the VPS Flipkart API and retrieves OTPs from the SMS OTP platform.
 
 ---

@@ -1,6 +1,6 @@
-# Flipkart Suite — Desktop smoke client (Phase 0)
+# Flipkart Suite Desktop — operator EXE
 #
-# Stdlib Tkinter UI — no runtime pip deps required to RUN.
-# Build EXE needs: pip install pyinstaller  (team\BUILD-EXE.bat does this)
+# Runtime: Python 3.11+ with tkinter (stdlib) + pywebview
+# Build:   team\BUILD-EXE.bat installs pyinstaller + pywebview
 
-# pyinstaller>=6.0  # install only when building EXE
+pywebview>=5.0
