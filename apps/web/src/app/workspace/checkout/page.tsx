@@ -110,11 +110,12 @@ function validateForm(form: {
   if (form.paymentOption === 'Card' && !form.cardId) return 'Select a payment card';
   if (form.paymentOption === 'GiftCard' && !form.giftCardId) return 'Select a gift card';
   const gstin = form.gstNumber.trim().toUpperCase();
-  if (gstin && !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
+  if (!gstin) return 'GSTIN is required';
+  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(gstin)) {
     return 'GSTIN invalid — use 15 chars e.g. 22AAAAA0000A1Z5';
   }
-  if (gstin && !form.gstBusinessName.trim()) {
-    return 'Business name required when GSTIN is filled';
+  if (!form.gstBusinessName.trim()) {
+    return 'Business / Legal Name is required';
   }
   if (form.applyBankOffers && !form.bankName.trim()) {
     return 'Bank name is required when Apply bank offers is checked (e.g. Axis, HDFC, SBI)';
@@ -238,8 +239,8 @@ export default function CheckoutPage() {
         latestDeliveryDate: form.latestDeliveryDate
           ? new Date(form.latestDeliveryDate).toISOString()
           : undefined,
-        gstNumber: form.gstNumber.trim() || undefined,
-        gstBusinessName: form.gstBusinessName.trim() || undefined,
+        gstNumber: form.gstNumber.trim().toUpperCase(),
+        gstBusinessName: form.gstBusinessName.trim(),
         couponCode: form.couponCode.trim() || undefined,
         cardId: form.paymentOption === 'Card' ? form.cardId : undefined,
         giftCardId: form.paymentOption === 'GiftCard' ? form.giftCardId : undefined,
@@ -452,9 +453,9 @@ export default function CheckoutPage() {
         {field('locality', 'Road / Area / Colony', { required: true, placeholder: 'Sector 14, Karnal' })}
 
         <hr className="border-[var(--border)]" />
-        <p className="text-sm font-medium text-slate-700">GST Invoice (optional)</p>
-        {field('gstNumber', 'GSTIN', { placeholder: '22AAAAA0000A1Z5' })}
-        {field('gstBusinessName', 'Business / Legal Name', { placeholder: 'Registered business name' })}
+        <p className="text-sm font-medium text-slate-700">GST Invoice <span className="text-red-600">*</span></p>
+        {field('gstNumber', 'GSTIN', { required: true, placeholder: '22AAAAA0000A1Z5' })}
+        {field('gstBusinessName', 'Business / Legal Name', { required: true, placeholder: 'Registered business name' })}
 
         <div className="flex flex-wrap gap-2 pt-2">
           <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleCsvFile} />

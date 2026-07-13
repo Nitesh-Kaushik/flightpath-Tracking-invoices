@@ -23,8 +23,8 @@ export type CreateOrderRunInput = {
   addressCity: string;
   locality: string;
   fullAddress: string;
-  gstNumber?: string;
-  gstBusinessName?: string;
+  gstNumber: string;
+  gstBusinessName: string;
   productVariant?: string;
   productColor?: string;
   couponCode?: string;
@@ -85,8 +85,8 @@ export async function createOrderRun(
       addressCity: data.addressCity,
       locality: data.locality,
       fullAddress: data.fullAddress,
-      gstNumber: data.gstNumber?.trim() || null,
-      gstBusinessName: data.gstBusinessName?.trim() || null,
+      gstNumber: data.gstNumber.trim(),
+      gstBusinessName: data.gstBusinessName.trim(),
       productVariant: data.productVariant?.trim() || null,
       productColor: data.productColor?.trim() || null,
       couponCode: data.couponCode?.trim() || null,
@@ -183,8 +183,8 @@ export function parseCsvOrderRow(row: Record<string, unknown>): CreateOrderRunIn
     addressCity: str('address_city') || str('addressCity'),
     locality: str('locality'),
     fullAddress: str('full_address') || str('fullAddress'),
-    gstNumber: str('gst_number') || str('gstNumber') || undefined,
-    gstBusinessName: str('gst_business_name') || str('gstBusinessName') || undefined,
+    gstNumber: str('gst_number') || str('gstNumber') || '',
+    gstBusinessName: str('gst_business_name') || str('gstBusinessName') || '',
     productVariant: str('product_variant') || str('productVariant') || undefined,
     productColor: str('product_color') || str('productColor') || undefined,
     couponCode: str('coupon_code') || str('couponCode') || undefined,

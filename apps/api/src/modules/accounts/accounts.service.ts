@@ -30,7 +30,7 @@ import { assertOwnsRecord } from '../../shared/services/ownership';
 import { isOtpPlatformConfigured, otpPlatformFetch } from '../../shared/services/otp-platform';
 import { enqueueSupercoinRefresh } from '../../jobs/queues/supercoin-queue';
 import { AccountObjectSchema, AccountFieldsSchema, AccountSchema, ImportAccountsSchema, LoginAccountsSchema, RefreshBalancesSchema } from './accounts.validators';
-import { resolveAccountType } from '../../shared/utils/account-type';
+import { resolveAccountType, normalizeAccountEmailFields } from '../../shared/utils/account-type';
 import * as accountsRepo from './accounts.repository';
 import * as desktopService from '../desktop/desktop.service';
 
@@ -46,9 +46,8 @@ function withEncryptedPassword<T extends { password?: string }>(row: T) {
 }
 
 /**
- * Once per API process: fix Type column for rows stuck as bare Gmail from old
- * import defaults (Webmail→Gmail bug). Safe to re-run; only updates when
- * resolveAccountType() differs from the stored enum.
+ * Once per API process: fix Type column + misfiled domainEmail/gmail helpers
+ * (domain addresses stuck under Gmail, etc.).
  */
 const reclassifiedScopes = new Set<string>();
 
@@ -60,15 +59,24 @@ async function reclassifyAccountTypesOnce(user: AuthUser) {
 
   const accounts = await accountsRepo.findAccounts(scope);
   for (const a of accounts) {
-    const next = resolveAccountType({
-      accountType: a.accountType,
+    const fields = normalizeAccountEmailFields({
       email: a.email,
       domainEmail: a.domainEmail,
       gmail: a.gmail,
+    });
+    const nextType = resolveAccountType({
+      accountType: a.accountType,
+      email: fields.email,
+      domainEmail: fields.domainEmail,
+      gmail: fields.gmail,
       url: a.url,
     });
-    if (next !== a.accountType) {
-      await accountsRepo.updateAccount(a.id, { accountType: next });
+    const patch: Record<string, unknown> = {};
+    if (nextType !== a.accountType) patch.accountType = nextType;
+    if ((a.domainEmail ?? null) !== fields.domainEmail) patch.domainEmail = fields.domainEmail;
+    if ((a.gmail ?? null) !== fields.gmail) patch.gmail = fields.gmail;
+    if (Object.keys(patch).length) {
+      await accountsRepo.updateAccount(a.id, patch);
     }
   }
 }
@@ -103,7 +111,12 @@ export async function exportAccounts(user: AuthUser, res: Response) {
 
 export async function createAccount(user: AuthUser, body: unknown) {
   const data = AccountSchema.parse(body);
-  const email = data.email.trim().toLowerCase();
+  const fields = normalizeAccountEmailFields({
+    email: data.email,
+    domainEmail: data.domainEmail,
+    gmail: data.gmail,
+  });
+  const email = fields.email;
   const scope = ownerScope(user);
   const existing = await accountsRepo.findAccountByEmail(email);
 
@@ -114,7 +127,19 @@ export async function createAccount(user: AuthUser, body: unknown) {
     };
   }
 
-  const payload = withEncryptedPassword({ ...data, email });
+  const payload = withEncryptedPassword({
+    ...data,
+    email,
+    domainEmail: fields.domainEmail,
+    gmail: fields.gmail,
+    accountType: resolveAccountType({
+      accountType: data.accountType,
+      email,
+      domainEmail: fields.domainEmail,
+      gmail: fields.gmail,
+      url: data.url,
+    }),
+  });
   const account = await accountsRepo.upsertAccount(
     email,
     { ...payload, ownerId: assignOwnerId(user) },
@@ -143,11 +168,19 @@ export async function updateAccount(user: AuthUser, id: string, body: unknown, r
   ) {
     const existing = await accountsRepo.findAccountsByIds([id], {});
     const current = existing[0];
-    update.accountType = resolveAccountType({
-      accountType: data.accountType ?? current?.accountType,
+    const fields = normalizeAccountEmailFields({
       email: data.email ?? current?.email,
       domainEmail: data.domainEmail !== undefined ? data.domainEmail : current?.domainEmail,
       gmail: data.gmail !== undefined ? data.gmail : current?.gmail,
+    });
+    update.email = fields.email;
+    update.domainEmail = fields.domainEmail;
+    update.gmail = fields.gmail;
+    update.accountType = resolveAccountType({
+      accountType: data.accountType ?? current?.accountType,
+      email: fields.email,
+      domainEmail: fields.domainEmail,
+      gmail: fields.gmail,
       url: data.url ?? current?.url,
     });
   }

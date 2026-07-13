@@ -55,8 +55,8 @@ export async function createOrderRun(user: AuthUser, body: unknown) {
   const run = await persistOrderRun(
     {
       ...data,
-      gstNumber: data.gstNumber?.trim() || undefined,
-      gstBusinessName: data.gstBusinessName?.trim() || undefined,
+      gstNumber: data.gstNumber.trim(),
+      gstBusinessName: data.gstBusinessName.trim(),
       productVariant: data.productVariant?.trim() || undefined,
       productColor: data.productColor?.trim() || undefined,
       couponCode: data.couponCode?.trim() || undefined,

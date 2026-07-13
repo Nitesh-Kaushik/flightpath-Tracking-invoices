@@ -8,7 +8,7 @@
  */
 import { z } from 'zod';
 import { AccountType } from '@flipkart/database';
-import { resolveAccountType } from '../../shared/utils/account-type';
+import { resolveAccountType, normalizeAccountEmailFields } from '../../shared/utils/account-type';
 
 /** Raw fields before accountType inference (used for PATCH partial too). */
 export const AccountFieldsSchema = z.object({
@@ -27,17 +27,27 @@ export const AccountFieldsSchema = z.object({
     .default(false),
 });
 
-/** Shared field shape for create and CSV import — infers accountType when missing/unknown. */
-export const AccountObjectSchema = AccountFieldsSchema.transform((row) => ({
-  ...row,
-  accountType: resolveAccountType({
-    accountType: row.accountType,
+/** Shared field shape for create and CSV import — normalizes helpers + infers Type. */
+export const AccountObjectSchema = AccountFieldsSchema.transform((row) => {
+  const fields = normalizeAccountEmailFields({
     email: row.email,
     domainEmail: row.domainEmail,
     gmail: row.gmail,
-    url: row.url,
-  }),
-}));
+  });
+  return {
+    ...row,
+    email: fields.email,
+    domainEmail: fields.domainEmail,
+    gmail: fields.gmail,
+    accountType: resolveAccountType({
+      accountType: row.accountType,
+      email: fields.email,
+      domainEmail: fields.domainEmail,
+      gmail: fields.gmail,
+      url: row.url,
+    }),
+  };
+});
 
 export const AccountSchema = AccountObjectSchema.refine((row) => row.manualOtp || row.password.length >= 1, {
   message: 'password required unless manual_otp is true',

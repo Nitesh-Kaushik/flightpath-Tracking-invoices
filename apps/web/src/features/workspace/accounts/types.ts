@@ -5,7 +5,8 @@
  *
  * Account types (Type column):
  *   Gmail | Gmail Redirect | Domain Main | Rediff
- * Server resolves type from account_type CSV or email/url/domain_email on import.
+ * Table shows Email (login identity) + Type — not separate Domain/Gmail columns.
+ * Server normalizes misfiled domain_email ↔ gmail on create/import/list.
  * =============================================================================
  */
 

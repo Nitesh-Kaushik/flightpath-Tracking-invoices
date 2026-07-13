@@ -34,8 +34,8 @@ export function AccountsPageView() {
         <div>
           <h2 className="text-2xl font-semibold">Flipkart Accounts</h2>
           <p className="text-slate-500 text-sm mt-1">
-            Manage login identities (max {ACCOUNTS_PAGE_SIZE} per page). EXE/portal: Chrome opens on your PC via local agent;
-            local PULL-AND-RUN: Chrome on this machine. Use Refresh status after login for Status / Last Login.
+            Login email is Gmail, Domain, or Rediff — Type column shows which. Max {ACCOUNTS_PAGE_SIZE} per page.
+            EXE/portal: Chrome on your PC via agent. Use Refresh status after login.
           </p>
         </div>
         <button type="button" onClick={() => s.setShowModal(true)}

@@ -49,8 +49,16 @@ export const CreateOrderRunSchema = z.object({
   addressCity: z.string().min(1),
   locality: z.string().min(1),
   fullAddress: z.string().min(1),
-  gstNumber: z.string().optional(),
-  gstBusinessName: z.string().optional(),
+  gstNumber: z
+    .string()
+    .trim()
+    .min(1, 'GSTIN is required')
+    .transform((v) => v.toUpperCase())
+    .refine(
+      (v) => /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v),
+      'GSTIN invalid — use 15 chars e.g. 22AAAAA0000A1Z5',
+    ),
+  gstBusinessName: z.string().trim().min(1, 'Business / Legal Name is required'),
   productVariant: z.string().optional(),
   productColor: z.string().optional(),
   couponCode: z.string().optional(),

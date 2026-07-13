@@ -40,12 +40,55 @@ export function normalizeAccountType(raw: unknown): AccountType {
   return AccountType.Gmail;
 }
 
-function isGmailAddress(value: string): boolean {
-  return /@(gmail|googlemail)\.com$/i.test(value.trim());
+/** True if address looks like Gmail / Googlemail. */
+export function isGmailAddress(value: string): boolean {
+  return /@(gmail|googlemail)\.com$/i.test(String(value ?? '').trim());
 }
 
-function isRediffAddress(value: string): boolean {
-  return /@([a-z0-9.-]*\.)?rediff(mail)?\.com$/i.test(value.trim());
+/** True if address looks like Rediff mail. */
+export function isRediffAddress(value: string): boolean {
+  return /@([a-z0-9.-]*\.)?rediff(mail)?\.com$/i.test(String(value ?? '').trim());
+}
+
+/**
+ * Put helper emails in the right columns.
+ * - gmail@… never stays in domainEmail (moves to gmail)
+ * - custom domains never stay in gmail (moves to domainEmail)
+ * - If email itself is Gmail/Domain/Rediff, clear redundant copies of the same address
+ */
+export function normalizeAccountEmailFields(input: {
+  email?: string | null;
+  domainEmail?: string | null;
+  gmail?: string | null;
+}): { email: string; domainEmail: string | null; gmail: string | null } {
+  const email = String(input.email ?? '').trim().toLowerCase();
+  let domainEmail = String(input.domainEmail ?? '').trim().toLowerCase() || null;
+  let gmail = String(input.gmail ?? '').trim().toLowerCase() || null;
+
+  // Swap misfiled columns
+  if (domainEmail && isGmailAddress(domainEmail)) {
+    if (!gmail) gmail = domainEmail;
+    domainEmail = null;
+  }
+  if (gmail && !isGmailAddress(gmail) && !isRediffAddress(gmail)) {
+    if (!domainEmail) domainEmail = gmail;
+    gmail = null;
+  }
+  if (gmail && isRediffAddress(gmail)) {
+    // Rediff is not a Gmail helper — drop from gmail column
+    gmail = null;
+  }
+
+  // Don't duplicate the primary login email into helper columns
+  if (domainEmail && domainEmail === email) domainEmail = null;
+  if (gmail && gmail === email) gmail = null;
+
+  // Pure Gmail / Rediff / Domain Main rows: helpers usually unused
+  if (isGmailAddress(email) && domainEmail && isGmailAddress(domainEmail)) {
+    domainEmail = null;
+  }
+
+  return { email, domainEmail, gmail };
 }
 
 function isGoogleUrl(url: string): boolean {
@@ -106,9 +149,14 @@ export function resolveAccountType(input: {
   gmail?: string | null;
   url?: string | null;
 }): AccountType {
-  const email = String(input.email ?? '').trim().toLowerCase();
-  const domainEmail = String(input.domainEmail ?? '').trim().toLowerCase();
-  const gmail = String(input.gmail ?? '').trim().toLowerCase();
+  const normalized = normalizeAccountEmailFields({
+    email: input.email,
+    domainEmail: input.domainEmail,
+    gmail: input.gmail,
+  });
+  const email = normalized.email;
+  const domainEmail = normalized.domainEmail ?? '';
+  const gmail = normalized.gmail ?? '';
   const url = String(input.url ?? '').trim().toLowerCase();
   const inferred = inferAccountType({ email, domainEmail, gmail, url });
 
