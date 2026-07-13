@@ -174,7 +174,10 @@ export async function loginAccounts(user: AuthUser, body: unknown) {
     return {
       status: 200 as const,
       body: {
-        message: `Login started for ${accounts.length} account(s). Browsers will open sequentially. Check account status after each completes.`,
+        message:
+          `Login started for ${accounts.length} account(s) on the API server. ` +
+          `On production this is headless (no Chrome window on your PC). ` +
+          `Refresh this page in 1–2 minutes and check Status / Last Login / SuperCoins.`,
         started: accounts.length,
         missing: missing.length ? missing : undefined,
       },

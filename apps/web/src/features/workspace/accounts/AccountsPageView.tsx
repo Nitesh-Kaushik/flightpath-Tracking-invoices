@@ -34,7 +34,8 @@ export function AccountsPageView() {
         <div>
           <h2 className="text-2xl font-semibold">Flipkart Accounts</h2>
           <p className="text-gray-500 text-sm mt-1">
-            Manage login identities, import CSV, and launch Flipkart sessions (max {ACCOUNTS_PAGE_SIZE} per page)
+            Manage login identities and launch Flipkart sessions (max {ACCOUNTS_PAGE_SIZE} per page).
+            Login runs on the API server — on production you will not see a Chrome window on your PC; refresh Status after 1–2 minutes.
           </p>
         </div>
         <button type="button" onClick={() => s.setShowModal(true)}

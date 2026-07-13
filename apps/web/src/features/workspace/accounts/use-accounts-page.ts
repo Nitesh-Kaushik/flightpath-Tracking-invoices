@@ -216,8 +216,11 @@ export function useAccountsPage() {
       });
 
       alert(
-        `${label} started\n${result.message}` +
-          (result.missing ? `\n\nMissing accounts: ${result.missing.length}` : ''),
+        `${label} started\n\n${result.message}` +
+          (result.missing ? `\n\nMissing accounts: ${result.missing.length}` : '') +
+          `\n\nNote: Chrome does NOT open in this browser.\n` +
+          `• Production: runs headless on VPS — refresh Status in 1–2 min\n` +
+          `• Local visible window: run API on your PC with HEADLESS=false`,
       );
       await load();
     } catch (e) {

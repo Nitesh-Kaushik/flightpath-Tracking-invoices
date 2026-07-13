@@ -42,13 +42,18 @@
 | **Login Selected** | All checked accounts (any page) |
 | **Login All** | Accounts on the **current page only** (max 30) |
 
-### If login fails
+### Important: where does Chrome open?
 
-- Chrome installed on the machine running the API
-- Account has a decryptable password
-- Webmail OTP extraction works for that email
-- Captcha / Flipkart UI changes in the browser window
-- API must be running (`npm run dev -w @flipkart/api -- --worker`)
+| How you run the app | Where Chrome opens |
+|---------------------|--------------------|
+| **Local** `npm run dev -w @flipkart/api` on Windows with `HEADLESS=false` in `.env` | On **your PC** — visible Chrome window |
+| **Production** https://flipkart.flightpath.co.in | Inside **VPS Docker** with `HEADLESS=true` — **no window on your laptop** |
+
+The website **never** opens Chrome inside your browser tab. Login is server-side Playwright.
+
+**If you click Login on production and expect a window on your PC — that will never happen.** Check Status / Last Login after 1–2 minutes, or open SuperCoins for balances.
+
+**If Status stays Failed:** check VPS logs (`docker logs flipkart-api`) for OTP/webmail/Verify-button errors — login may have run but failed.
 
 ### Limits
 
