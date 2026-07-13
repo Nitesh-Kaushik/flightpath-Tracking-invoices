@@ -3,41 +3,72 @@
 @tailwind utilities;
 
 /**
- * Light theme (default) — Flipkart Suite dashboard.
- * Surfaces use CSS variables so EXE WebView + portal stay in sync after deploy.
+ * Soft periwinkle theme — brand #9FA1FF.
+ * Inputs use the brand tint so fields are visible (pure white washed out typed text).
  */
 :root {
   --sidebar-width: 260px;
-  --bg: #f1f5f9;           /* page background — soft slate */
-  --surface: #ffffff;      /* cards, sidebar, tables */
-  --border: #e2e8f0;       /* hairlines */
-  --text: #0f172a;         /* primary text */
-  --muted: #64748b;        /* secondary labels */
-  --hover: #f1f5f9;        /* row / nav hover */
-  --nav-active-bg: #dbeafe;
-  --nav-active-text: #1d4ed8;
-  --accent: #2563eb;
-  --success: #16a34a;
-  --warning: #d97706;
-  --danger: #dc2626;
+  --brand: #9fa1ff;
+  --bg: #c8caff;           /* page wash — softer than white */
+  --surface: #e8e9ff;      /* cards / sidebar / tables */
+  --input: #9fa1ff;        /* form fields — clear against surface */
+  --border: #7b7dd9;       /* visible hairlines on lavender */
+  --text: #1e1b4b;         /* deep indigo for contrast */
+  --muted: #4c4f8c;        /* secondary labels */
+  --hover: #b4b6ff;
+  --nav-active-bg: #9fa1ff;
+  --nav-active-text: #1e1b4b;
+  --accent: #5b5fd4;
+  --success: #15803d;
+  --warning: #b45309;
+  --danger: #b91c1c;
 }
 
 body {
-  @apply bg-[var(--bg)] text-slate-900 antialiased;
+  background: var(--bg);
+  color: var(--text);
+  @apply antialiased;
 }
 
-/* Shared light-theme helpers (prefer these over dark-only opacity tricks) */
+/* Form controls: always use --input so typing is visible */
+@layer base {
+  input:not([type='checkbox']):not([type='radio']):not([type='file']),
+  select,
+  textarea {
+    background-color: var(--input) !important;
+    color: var(--text) !important;
+    border-color: var(--border) !important;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #4c4f8c;
+    opacity: 0.85;
+  }
+
+  option {
+    background-color: var(--surface);
+    color: var(--text);
+  }
+}
+
 @layer utilities {
   .ui-hover {
-    @apply hover:bg-slate-100;
+    background-color: var(--hover);
   }
   .ui-nav-idle {
-    @apply text-slate-600 hover:bg-slate-100;
+    color: var(--muted);
+  }
+  .ui-nav-idle:hover {
+    background-color: var(--hover);
+    color: var(--text);
   }
   .ui-nav-active {
-    @apply bg-blue-50 text-blue-700;
+    background-color: var(--nav-active-bg);
+    color: var(--nav-active-text);
+    font-weight: 600;
   }
   .ui-muted {
-    @apply text-slate-500;
+    color: var(--muted);
   }
 }
