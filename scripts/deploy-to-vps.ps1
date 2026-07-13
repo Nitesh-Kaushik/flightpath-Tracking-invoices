@@ -30,7 +30,7 @@ tar -xzf /tmp/flipkart-deploy.tgz && rm /tmp/flipkart-deploy.tgz
 cd $Remote && docker compose build flipkart-api flipkart-web && docker compose up -d flipkart-api flipkart-web
 sleep 8
 echo '=== Prisma db push (schema / enums) ==='
-docker compose exec -T flipkart-api sh -c 'cd /app && npm run db:push -w @flipkart/database' || \
+docker compose exec -T flipkart-api sh -c 'cd /app && npm run db:push' || \
   echo 'WARN: db push via container failed — check container layout'
 sleep 3
 echo '=== Health ==='
