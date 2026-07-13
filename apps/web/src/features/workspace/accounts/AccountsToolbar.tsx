@@ -7,24 +7,27 @@
  *
  * BUTTONS:
  *   CSV Template / Import / Export / Sync OTP keys
- *   Login All      → current PAGE only (max 30) — Ritik design
+ *   Refresh status → reload table (login Status / Last Login / balances)
+ *   Login All      → current PAGE only (max 30)
  *   Login Selected → all checked rows across pages
  *
- * Login is async: API returns "started"; Chrome opens on API host sequentially.
+ * Login: EXE/VPS → local agent Chrome on PC; PULL-AND-RUN → Chrome on this API machine.
  * =============================================================================
  */
-import { Upload, Download, LogIn, FileDown } from 'lucide-react';
+import { Upload, Download, LogIn, FileDown, RefreshCw } from 'lucide-react';
 import { downloadExport } from '@/lib/api';
 import type { RefObject } from 'react';
 
 interface Props {
   fileRef: RefObject<HTMLInputElement | null>;
   bulkLogging: boolean;
+  refreshing: boolean;
   allCount: number;
   selectedCount: number;
   onDownloadTemplate: () => void;
   onFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onSyncOtpKeys: () => void;
+  onRefreshStatus: () => void;
   onLoginAll: () => void;
   onLoginSelected: () => void;
 }
@@ -32,11 +35,13 @@ interface Props {
 export function AccountsToolbar({
   fileRef,
   bulkLogging,
+  refreshing,
   allCount,
   selectedCount,
   onDownloadTemplate,
   onFileChange,
   onSyncOtpKeys,
+  onRefreshStatus,
   onLoginAll,
   onLoginSelected,
 }: Props) {
@@ -47,7 +52,6 @@ export function AccountsToolbar({
         <FileDown size={14} />
         CSV Template
       </button>
-      {/* Hidden file input — Import CSV button triggers click() */}
       <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={onFileChange} />
       <button type="button" onClick={() => fileRef.current?.click()}
         className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5">
@@ -62,6 +66,16 @@ export function AccountsToolbar({
       <button type="button" onClick={onSyncOtpKeys}
         className="text-sm px-3 py-1.5 border border-[var(--border)] rounded-lg hover:bg-white/5">
         Sync OTP keys
+      </button>
+      <button
+        type="button"
+        disabled={refreshing || bulkLogging}
+        onClick={onRefreshStatus}
+        title="Reload Status, Last Login, SuperCoins from server"
+        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5 disabled:opacity-50"
+      >
+        <RefreshCw size={14} className={refreshing ? 'animate-spin' : undefined} />
+        {refreshing ? 'Refreshing…' : 'Refresh status'}
       </button>
       <span className="w-px h-6 bg-[var(--border)] mx-1" />
       <button type="button" disabled={bulkLogging || allCount === 0} onClick={onLoginAll}

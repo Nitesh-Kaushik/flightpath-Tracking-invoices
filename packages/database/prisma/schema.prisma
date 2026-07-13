@@ -454,9 +454,10 @@ enum DesktopJobStatus {
 model DesktopAutomationJob {
   id          String           @id @default(cuid())
   ownerId     String
-  action      String           // LOGIN | ADD_GIFT_CARD
+  action      String           // LOGIN | ADD_GIFT_CARD | REFRESH_BALANCES | CHECKOUT | TRACKING_SCRAPE
   accountIds  String[]
   giftCardIds String[]         @default([])
+  payload     Json?            // e.g. { orderRunId } for CHECKOUT
   status      DesktopJobStatus @default(Queued)
   claimedBy   String?
   claimedAt   DateTime?

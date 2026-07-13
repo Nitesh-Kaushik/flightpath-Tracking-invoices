@@ -69,16 +69,18 @@ apps/api/src/modules/<feature>/
 
 ---
 
-## 4. Local vs VPS testing
+## 4. Local vs VPS / EXE
 
-| What | Local | VPS |
-|------|-------|-----|
-| UI | http://localhost:3000 | https://flipkart.flightpath.co.in |
-| API | http://localhost:4000 | https://api.flipkart.flightpath.co.in (or web `/api`) |
-| Chrome / Playwright window | Runs on **your PC** (API with `--worker`) | Runs on **server** (you won’t see Chrome) |
-| Full dashboard EXE | `team\RUN-EXE.bat` → Local or VPS | Same — Member sees own data only |
+| What | Local `PULL-AND-RUN` | EXE or production portal |
+|------|----------------------|---------------------------|
+| UI | http://localhost:3000 | EXE WebView or https://flipkart.flightpath.co.in |
+| API / DB | localhost | VPS |
+| Chrome | On this PC (API process) | On this PC via **desktop-agent** |
+| Who sees data | Your local DB | Admin = all; Member = own |
+| Exports / invoices | Download to this PC | Download to this PC |
 
-For Login/Gift Cards with a visible Chrome window, use local (`PULL-AND-RUN`). Full operator EXE with local automation is planned in `docs/DESKTOP_CLIENT_EXE.md` (Phase 0 smoke is the current EXE).
+Keep the agent running (`RUN-EXE` or `RUN-LOCAL-AGENT`) whenever you Login / refresh SuperCoins / add gift cards / checkout against VPS.  
+Details: `docs/DESKTOP_CLIENT_EXE.md`
 
 ---
 

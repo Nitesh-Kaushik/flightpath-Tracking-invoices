@@ -7,6 +7,7 @@ import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
 import { assertOwnsRecord } from '../../shared/services/ownership';
 import { GiftCardSchema, ImportGiftCardsSchema } from './gift-cards.validators';
 import * as giftCardsRepo from './gift-cards.repository';
+import * as desktopService from '../desktop/desktop.service';
 
 function maskGiftCard(row: { giftCardNoEnc: string; giftCardPasswordEnc: string; [k: string]: unknown }) {
   const { giftCardNoEnc, giftCardPasswordEnc, ...safe } = row;
@@ -67,7 +68,6 @@ export async function runGiftCardAutomation(user: AuthUser, body: unknown) {
       return { status: 400 as const, body: { error: 'accountId and giftCardIds are required' } };
     }
 
-    // Fetch the account
     const scope = ownerScope(user);
     const accounts = await prisma.account.findMany({
       where: { id: accountId, ...scope },
@@ -77,20 +77,36 @@ export async function runGiftCardAutomation(user: AuthUser, body: unknown) {
       return { status: 404 as const, body: { error: 'Account not found' } };
     }
 
-    // Run automation in background (fire-and-forget) to avoid HTTP timeout
-    const promise = runAutomation({
+    if (!desktopService.shouldRunAutomationOnServer()) {
+      const job = await desktopService.enqueueDesktopJob(user, {
+        action: 'ADD_GIFT_CARD',
+        accountIds: [accountId],
+        giftCardIds,
+      });
+      return {
+        status: 200 as const,
+        body: {
+          message:
+            `Gift card job queued for your local agent (${giftCardIds.length} card(s), job ${job.id}). ` +
+            `Chrome opens on your PC; balances sync to the server.`,
+          mode: 'agent',
+          jobId: job.id,
+          started: true,
+        },
+      };
+    }
+
+    const result = await runAutomation({
       accounts,
       action: AutomationAction.ADD_GIFT_CARD,
       giftCardIds,
     });
 
-    // Wait with a reasonable timeout for initial login
-    const result = await promise;
-
     return {
       status: 200 as const,
       body: {
         message: `Gift card automation completed for ${accounts.length} account(s)`,
+        mode: 'server',
         result,
       },
     };

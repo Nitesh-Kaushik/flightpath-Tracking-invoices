@@ -34,8 +34,8 @@ export function AccountsPageView() {
         <div>
           <h2 className="text-2xl font-semibold">Flipkart Accounts</h2>
           <p className="text-gray-500 text-sm mt-1">
-            Manage login identities and launch Flipkart sessions (max {ACCOUNTS_PAGE_SIZE} per page).
-            Login runs on the API server — on production you will not see a Chrome window on your PC; refresh Status after 1–2 minutes.
+            Manage login identities (max {ACCOUNTS_PAGE_SIZE} per page). EXE/portal: Chrome opens on your PC via local agent;
+            local PULL-AND-RUN: Chrome on this machine. Use Refresh status after login for Status / Last Login.
           </p>
         </div>
         <button type="button" onClick={() => s.setShowModal(true)}
@@ -54,11 +54,13 @@ export function AccountsPageView() {
       <AccountsToolbar
         fileRef={s.fileRef}
         bulkLogging={s.bulkLogging}
+        refreshing={s.refreshing}
         allCount={s.rows.length}
         selectedCount={s.selectedCount}
         onDownloadTemplate={s.downloadTemplate}
         onFileChange={s.handleFile}
         onSyncOtpKeys={s.syncOtpKeys}
+        onRefreshStatus={s.refreshStatus}
         onLoginAll={s.loginAllOnPage}
         onLoginSelected={s.loginSelected}
       />

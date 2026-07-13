@@ -294,6 +294,25 @@ export async function refreshAccountBalances(user: AuthUser, body: unknown) {
   }
 
   const batch = accounts.slice(0, 30);
+
+  if (!desktopService.shouldRunAutomationOnServer()) {
+    const job = await desktopService.enqueueDesktopJob(user, {
+      action: 'REFRESH_BALANCES',
+      accountIds: batch.map((a) => a.id),
+    });
+    return {
+      status: 200 as const,
+      body: {
+        queued: batch.length,
+        mode: 'agent',
+        jobId: job.id,
+        message:
+          `Balance refresh queued for local agent (${batch.length} account(s)). ` +
+          `Chrome opens on your PC; SuperCoin/Wallet sync to the server.`,
+      },
+    };
+  }
+
   await enqueueSupercoinRefresh(
     batch.map((a) => a.id),
     user.sub,
@@ -303,6 +322,7 @@ export async function refreshAccountBalances(user: AuthUser, body: unknown) {
     status: 200 as const,
     body: {
       queued: batch.length,
+      mode: 'server',
       message: `Queued balance refresh for ${batch.length} logged-in account(s). SuperCoins & wallet update when the worker completes.`,
     },
   };

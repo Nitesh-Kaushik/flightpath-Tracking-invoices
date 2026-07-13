@@ -1,16 +1,23 @@
 # Desktop Client (Windows EXE) — Architecture & MVP Plan
 
-**Status:** Phase 1.5 — local Login agent (2026-07-13)  
+**Status:** Phase 2 — full local Playwright ops (2026-07-13)  
 **Now:**  
-- EXE embeds full web dashboard (data on VPS/Local)  
-- **Production Login is queued** for `apps/desktop-agent` → **Chrome opens on the operator PC**  
-- Results (`storageState`, balances) written back via `/api/desktop/persist-account`  
+- EXE embeds full web dashboard (data on VPS)  
+- **All Playwright ops queue to `apps/desktop-agent`** on the operator PC:  
+  `LOGIN` · `REFRESH_BALANCES` · `ADD_GIFT_CARD` · `CHECKOUT` · `TRACKING_SCRAPE`  
+- Login / gift / SuperCoin results sync via `/api/desktop/persist-account`  
+- Checkout / tracking need `databaseUrl` in `%APPDATA%\FlipkartSuite\agent.json` (same Postgres as portal)  
 - Admin = all data; Member = own rows only  
+- Exports / invoice files download to the local PC only  
+- Accounts UI: **Refresh status** reloads login Status / Last Login  
 
-**Run:** `team\RUN-EXE.bat` (starts agent + UI) or `team\RUN-LOCAL-AGENT.bat`  
-**Scope (later):** gift-card automation via same agent queue; OTP proxy; installer.
+**Modes:**  
+| Mode | Data | Chrome |
+|------|------|--------|
+| `team\PULL-AND-RUN.bat` | Local Postgres | Local (API process) |
+| EXE / production portal | VPS Postgres | Local agent |
 
----
+**Run:** `team\RUN-EXE.bat` or `team\RUN-LOCAL-AGENT.bat`  
 
 ## 1. Goal
 

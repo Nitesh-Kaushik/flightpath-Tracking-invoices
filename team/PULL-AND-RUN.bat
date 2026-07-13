@@ -111,13 +111,14 @@ start "" "http://localhost:3000"
 
 echo.
 echo  ============================================================
-echo   RUNNING
+echo   RUNNING — LOCAL DEV MODE
 echo  ============================================================
 echo   Web:    http://localhost:3000
 echo   API:    http://localhost:4000
 echo   Login:  admin@flipkart-suite.local / Admin@12345
 echo.
-echo   Smoke EXE ^(local or VPS data^): team\RUN-EXE.bat
-echo   When done coding:               team\PUSH.bat
+echo   Data + Chrome: THIS PC ^(local Postgres + Playwright^)
+echo   EXE + online portal: team\RUN-EXE.bat ^(VPS DB; agent Chrome here^)
+echo   When done coding:    team\PUSH.bat
 echo  ============================================================
 pause

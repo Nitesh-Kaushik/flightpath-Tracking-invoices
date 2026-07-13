@@ -5,6 +5,8 @@ import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
 import { assertOwnsRecord } from '../../shared/services/ownership';
 import { FastTrackSchema, ReturnRefundSchema } from './tracking.validators';
 import * as trackingRepo from './tracking.repository';
+import * as desktopService from '../desktop/desktop.service';
+import { prisma } from '@flipkart/database';
 
 const accountSelect = { account: { select: { email: true } } };
 
@@ -70,4 +72,44 @@ export async function updateReturnRefund(user: AuthUser, id: string, body: unkno
   const data = ReturnRefundSchema.parse(body);
   const entry = await trackingRepo.updateTrackingEntry(id, data);
   return { status: 200 as const, body: entry };
+}
+
+/** Queue My Orders scrape — local agent Chrome when EXE/VPS; job queue when local. */
+export async function scrapeTracking(user: AuthUser, body: unknown) {
+  const { accountIds } = (body ?? {}) as { accountIds?: string[] };
+  const scope = ownerScope(user);
+  const rows = await prisma.account.findMany({
+    where: {
+      ...scope,
+      ...(accountIds?.length ? { id: { in: accountIds.slice(0, 30) } } : {}),
+    },
+    take: 50,
+    select: { id: true, storageState: true },
+  });
+  const ids = rows.filter((a) => a.storageState != null).slice(0, 30).map((a) => a.id);
+
+  if (!ids.length) {
+    return {
+      status: 200 as const,
+      body: { queued: 0, message: 'No accounts with a saved session. Log in first.' },
+    };
+  }
+
+  const job = await desktopService.enqueueDesktopJob(user, {
+    action: 'TRACKING_SCRAPE',
+    accountIds: ids,
+  });
+  const mode = desktopService.shouldRunAutomationOnServer() ? 'server' : 'agent';
+  return {
+    status: 200 as const,
+    body: {
+      queued: ids.length,
+      mode,
+      jobId: job.id,
+      message:
+        mode === 'agent'
+          ? `Tracking scrape queued for local agent (${ids.length}). Chrome on your PC; rows sync to server.`
+          : `Tracking job ${job.id} queued — keep local agent running with DATABASE_URL for this DB.`,
+    },
+  };
 }

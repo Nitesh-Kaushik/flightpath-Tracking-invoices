@@ -3,7 +3,7 @@
  * LOGIN on VPS enqueues here; agent on operator PC claims and runs Chrome locally.
  */
 import { prisma, DesktopJobStatus } from '@flipkart/database';
-import { decryptAccountPassword } from '@flipkart/automation';
+import { decryptAccountPassword, decryptGiftCard } from '@flipkart/automation';
 import type { AuthUser, PermissionKey } from '../../shared/auth/jwt';
 import {
   ADMIN_MODULE_PERMISSIONS,
@@ -29,11 +29,16 @@ const MODULE_CATALOG: { key: PermissionKey; label: string; href: string }[] = [
 ];
 
 /** production → agent (Chrome on PC); development → server unless LOGIN_EXECUTION=agent */
-export function shouldRunLoginOnServer(): boolean {
+export function shouldRunAutomationOnServer(): boolean {
   const mode = (process.env.LOGIN_EXECUTION ?? '').toLowerCase();
   if (mode === 'server') return true;
   if (mode === 'agent') return false;
   return process.env.NODE_ENV !== 'production';
+}
+
+/** @deprecated use shouldRunAutomationOnServer */
+export function shouldRunLoginOnServer(): boolean {
+  return shouldRunAutomationOnServer();
 }
 
 export async function getBootstrap(user: AuthUser) {
@@ -55,7 +60,7 @@ export async function getBootstrap(user: AuthUser) {
     serverTime: new Date().toISOString(),
     client: 'FlipkartSuite-Desktop',
     dataMode: 'server',
-    loginExecution: shouldRunLoginOnServer() ? 'server' : 'agent',
+    loginExecution: shouldRunAutomationOnServer() ? 'server' : 'agent',
     agentOnline,
     user: {
       id: user.sub,
@@ -67,7 +72,7 @@ export async function getBootstrap(user: AuthUser) {
     notes: {
       rbac: 'ADMIN/SUPER_ADMIN see all records; MEMBER sees only ownerId = self',
       automation:
-        'On production, Login is queued for your local FlipkartSuite agent (Chrome on your PC). Data stays on the server.',
+        'EXE/VPS mode: Playwright (Login, Gift Cards, SuperCoins, Checkout) runs on your PC via local agent; data syncs to server. Local repo (PULL-AND-RUN) uses local DB + local Chrome. Exports/invoice files download to your PC only.',
     },
   };
 }
@@ -122,15 +127,29 @@ export async function getSync(user: AuthUser) {
   };
 }
 
-export async function enqueueLoginJob(user: AuthUser, accountIds: string[]) {
+export async function enqueueDesktopJob(
+  user: AuthUser,
+  input: {
+    action: string;
+    accountIds: string[];
+    giftCardIds?: string[];
+    payload?: object;
+  },
+) {
   return prisma.desktopAutomationJob.create({
     data: {
       ownerId: user.sub,
-      action: 'LOGIN',
-      accountIds,
+      action: input.action,
+      accountIds: input.accountIds,
+      giftCardIds: input.giftCardIds ?? [],
+      payload: input.payload ?? undefined,
       status: DesktopJobStatus.Queued,
     },
   });
+}
+
+export async function enqueueLoginJob(user: AuthUser, accountIds: string[]) {
+  return enqueueDesktopJob(user, { action: 'LOGIN', accountIds });
 }
 
 export async function heartbeat(user: AuthUser, label?: string) {
@@ -161,7 +180,7 @@ export async function claimJob(user: AuthUser, agentLabel?: string) {
     });
   });
 
-  if (!job) return { job: null, accounts: [] as unknown[] };
+  if (!job) return { job: null, accounts: [] as unknown[], giftCards: [] as unknown[] };
 
   const scope = ownerScope(user);
   const accounts = await prisma.account.findMany({
@@ -169,7 +188,7 @@ export async function claimJob(user: AuthUser, agentLabel?: string) {
   });
 
   // Send plaintext password to agent over HTTPS+JWT; agent must not log it
-  const payload = accounts.map((a) => {
+  const accountPayload = accounts.map((a) => {
     const password = decryptAccountPassword(a);
     return {
       id: a.id,
@@ -190,12 +209,37 @@ export async function claimJob(user: AuthUser, agentLabel?: string) {
     };
   });
 
+  let giftCards: { cardNumber: string; pin: string }[] = [];
+  if (job.action === 'ADD_GIFT_CARD' && job.giftCardIds.length) {
+    const rows = await prisma.giftCard.findMany({
+      where: { id: { in: job.giftCardIds }, ...scope },
+    });
+    for (const row of rows) {
+      try {
+        const d = decryptGiftCard(row);
+        giftCards.push({ cardNumber: d.giftCardNo, pin: d.giftCardPassword });
+      } catch {
+        /* skip bad card */
+      }
+    }
+  }
+
   await prisma.desktopAutomationJob.update({
     where: { id: job.id },
     data: { status: DesktopJobStatus.Running },
   });
 
-  return { job: { id: job.id, action: job.action, accountIds: job.accountIds }, accounts: payload };
+  return {
+    job: {
+      id: job.id,
+      action: job.action,
+      accountIds: job.accountIds,
+      giftCardIds: job.giftCardIds,
+      payload: job.payload,
+    },
+    accounts: accountPayload,
+    giftCards,
+  };
 }
 
 export async function completeJob(

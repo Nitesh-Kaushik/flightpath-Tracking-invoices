@@ -28,3 +28,8 @@ export const updateReturnRefund = asyncHandler(async (req: Request, res: Respons
   const result = await trackingService.updateReturnRefund(req.user!, paramId(req), req.body, res);
   if (result) res.status(result.status).json(result.body);
 });
+
+export const scrapeTracking = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.scrapeTracking(req.user!, req.body);
+  res.status(result.status).json(result.body);
+});

@@ -48,6 +48,7 @@ export function useAccountsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loggingIn, setLoggingIn] = useState<string | null>(null);
   const [bulkLogging, setBulkLogging] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -184,18 +185,27 @@ export function useAccountsPage() {
     }
   }
 
+  /** Reload Status / Last Login / balances from server (portal + EXE share same DB). */
+  async function refreshStatus() {
+    setRefreshing(true);
+    setError(null);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
   /**
-   * Start Flipkart login for 1–30 account ids (Ritik async design).
-   * API returns immediately; Chrome opens on the API machine sequentially.
-   * Alert = "started" — refresh table later for status / balances.
-   * Login Selected = all checked rows; Login All = current page only.
+   * Start Flipkart login for 1–30 account ids.
+   * EXE/VPS: local agent opens Chrome on this PC; PULL-AND-RUN: Chrome on API host.
+   * Use Refresh status after 1–2 min for Status / Last Login / SuperCoins.
    */
   async function runLogin(accountIds: string[], label: string) {
     if (accountIds.length === 0) {
       setError('Select at least one account to log in');
       return;
     }
-    // Matches API LoginAccountsSchema.max(30) and automation MAX_BATCH_SIZE
     if (accountIds.length > ACCOUNTS_PAGE_SIZE) {
       setError(`Maximum ${ACCOUNTS_PAGE_SIZE} accounts per login batch`);
       return;
@@ -210,6 +220,7 @@ export function useAccountsPage() {
       const result = await apiFetchWithRetry<{
         message: string;
         started: number;
+        mode?: string;
         missing?: number[];
       }>('/api/accounts/login', {
         method: 'POST',
@@ -219,9 +230,11 @@ export function useAccountsPage() {
       alert(
         `${label} started\n\n${result.message}` +
           (result.missing ? `\n\nMissing accounts: ${result.missing.length}` : '') +
-          `\n\nNote: Chrome does NOT open in this browser.\n` +
-          `• Production: runs headless on VPS — refresh Status in 1–2 min\n` +
-          `• Local visible window: run API on your PC with HEADLESS=false`,
+          `\n\nChrome does not open inside this browser tab.\n` +
+          (result.mode === 'agent'
+            ? `Keep FlipkartSuite EXE / local agent running — Chrome opens on your PC.\n`
+            : `Chrome opens on the API machine (local PULL-AND-RUN).\n`) +
+          `Click Refresh status in 1–2 minutes for Status / Last Login.`,
       );
       await load();
     } catch (e) {
@@ -263,6 +276,7 @@ export function useAccountsPage() {
     selectedOnPageCount,
     loggingIn,
     bulkLogging,
+    refreshing,
     showModal,
     setShowModal,
     form,
@@ -274,6 +288,7 @@ export function useAccountsPage() {
     handleFile,
     downloadTemplate,
     syncOtpKeys,
+    refreshStatus,
     runLogin,
     handleDelete,
     loginSelected: () => runLogin(selectedIds, 'Login selected'),

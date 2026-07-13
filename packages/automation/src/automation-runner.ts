@@ -37,6 +37,8 @@ export interface AutomationRequest {
   accounts: Account[];
   action: AutomationAction;
   giftCardIds?: string[];
+  /** Pre-decrypted cards for local agent (no Prisma on PC) */
+  giftCards?: GiftCard[];
 }
 
 export interface AutomationResult {
@@ -67,7 +69,7 @@ export interface GiftCardAddResult {
  * Handles LOGIN and ADD_GIFT_CARD actions.
  */
 export async function runAutomation(request: AutomationRequest): Promise<AutomationResult> {
-  const { accounts, action, giftCardIds } = request;
+  const { accounts, action, giftCardIds, giftCards } = request;
 
   console.log(`\n========================================`);
   console.log(`[AutomationRunner] Starting ${action} for ${accounts.length} account(s)`);
@@ -111,19 +113,32 @@ export async function runAutomation(request: AutomationRequest): Promise<Automat
     }
   } 
   else if (action === AutomationAction.ADD_GIFT_CARD) {
-    // Gift card add flow: login → add gift cards → scrape balances
-    if (!giftCardIds || giftCardIds.length === 0) {
-      throw new Error('No gift card IDs provided for ADD_GIFT_CARD action');
+    const preloaded = giftCards;
+    if ((!giftCardIds || giftCardIds.length === 0) && (!preloaded || preloaded.length === 0)) {
+      throw new Error('No gift card IDs or preloaded gift cards provided for ADD_GIFT_CARD action');
     }
 
-    // Fetch and decrypt gift cards from DB
-    const giftCardRecords = await prisma.giftCard.findMany({
-      where: { id: { in: giftCardIds } },
-    });
+    let giftCardsToAddGlobal: GiftCard[] = preloaded ? [...preloaded] : [];
+    const giftCardIdToCardNumber = new Map<string, string>();
 
-    const giftCardMap = new Map(giftCardRecords.map((gc) => [gc.id, gc]));
+    if (!preloaded?.length && giftCardIds?.length) {
+      const giftCardRecords = await prisma.giftCard.findMany({
+        where: { id: { in: giftCardIds } },
+      });
+      for (const record of giftCardRecords) {
+        try {
+          const decrypted = decryptGiftCard(record);
+          giftCardsToAddGlobal.push({
+            cardNumber: decrypted.giftCardNo,
+            pin: decrypted.giftCardPassword,
+          });
+          giftCardIdToCardNumber.set(decrypted.giftCardNo, record.id);
+        } catch (err) {
+          console.error(`Failed to decrypt gift card ${record.id}:`, err);
+        }
+      }
+    }
 
-    // Login accounts sequentially
     const loginResults = await loginFlipkartAccounts(accounts);
 
     for (const loginResult of loginResults) {
@@ -135,27 +150,7 @@ export async function runAutomation(request: AutomationRequest): Promise<Automat
       };
 
       if (loginResult.success && loginResult.session) {
-        // Add gift cards
-        const giftCardsToAdd: GiftCard[] = [];
-        const giftCardIdToCardNumber = new Map<string, string>();
-
-        for (const gcId of giftCardIds) {
-          const record = giftCardMap.get(gcId);
-          if (!record) {
-            console.warn(`[${loginResult.email}] Gift card ${gcId} not found in DB`);
-            continue;
-          }
-          try {
-            const decrypted = decryptGiftCard(record);
-            giftCardsToAdd.push({
-              cardNumber: decrypted.giftCardNo,
-              pin: decrypted.giftCardPassword,
-            });
-            giftCardIdToCardNumber.set(decrypted.giftCardNo, gcId);
-          } catch (err) {
-            console.error(`[${loginResult.email}] Failed to decrypt gift card ${gcId}:`, err);
-          }
-        }
+        const giftCardsToAdd = giftCardsToAddGlobal;
 
         if (giftCardsToAdd.length > 0) {
           console.log(`\n========================================`);
