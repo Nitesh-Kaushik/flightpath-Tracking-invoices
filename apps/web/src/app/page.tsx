@@ -13,7 +13,7 @@ interface Notification {
 
 const STATUS_COLORS: Record<string, string> = {
   Pending: 'text-slate-400',
-  Queued: 'text-gray-400',
+  Queued: 'text-slate-500',
   LoggingIn: 'text-blue-400',
   InCart: 'text-indigo-400',
   Success: 'text-green-400',
@@ -49,20 +49,20 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <header>
         <h2 className="text-2xl font-semibold">Dashboard & Notifications</h2>
-        <p className="text-gray-500 text-sm mt-1">Live system alerts and order activity</p>
+        <p className="text-slate-500 text-sm mt-1">Live system alerts and order activity</p>
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <h3 className="font-medium mb-4">Active Runs</h3>
           {activeRuns.length === 0 ? (
-            <p className="text-gray-500 text-sm">No active order runs</p>
+            <p className="text-slate-500 text-sm">No active order runs</p>
           ) : (
             <ul className="space-y-2">
               {activeRuns.map((r) => (
                 <li key={r.runId} className="flex justify-between text-sm border-b border-[var(--border)] pb-2">
-                  <span className="font-mono text-xs text-gray-400">{r.runId.slice(0, 12)}…</span>
-                  <span className={STATUS_COLORS[r.status] ?? 'text-gray-300'}>{r.status}</span>
+                  <span className="font-mono text-xs text-slate-500">{r.runId.slice(0, 12)}…</span>
+                  <span className={STATUS_COLORS[r.status] ?? 'text-slate-700'}>{r.status}</span>
                 </li>
               ))}
             </ul>
@@ -72,7 +72,7 @@ export default function DashboardPage() {
         <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
           <h3 className="font-medium mb-4">Notifications</h3>
           {notifications.length === 0 ? (
-            <p className="text-gray-500 text-sm">No alerts</p>
+            <p className="text-slate-500 text-sm">No alerts</p>
           ) : (
             <ul className="space-y-3">
               {notifications.map((n, i) => (
@@ -83,7 +83,7 @@ export default function DashboardPage() {
                     </span>
                     <span className="font-medium">{n.title}</span>
                   </div>
-                  <p className="text-gray-400 mt-1">{n.message}</p>
+                  <p className="text-slate-500 mt-1">{n.message}</p>
                 </li>
               ))}
             </ul>

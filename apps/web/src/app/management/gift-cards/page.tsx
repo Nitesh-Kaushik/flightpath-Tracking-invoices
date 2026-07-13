@@ -133,7 +133,7 @@ onSelectedIdsChange={setSelectedGiftCardIds}
             setSelectedAccountId(account.id);
             setAccountSearch(account.email);
           }}
-          className="block w-full px-3 py-2 text-left hover:bg-gray-700"
+          className="block w-full px-3 py-2 text-left hover:bg-slate-200"
         >
           {account.email}
         </button>
@@ -184,7 +184,7 @@ onSelectedIdsChange={setSelectedGiftCardIds}
             <input placeholder="Balance (optional)" type="number" value={form.balance} onChange={(e) => setForm({ ...form, balance: e.target.value })}
               className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm" />
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Save</button>
+              <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Save</button>
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>
             </div>
           </form>

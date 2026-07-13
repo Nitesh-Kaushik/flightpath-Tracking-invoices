@@ -180,7 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (loading) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
-          <p className="text-gray-400">Restoring session…</p>
+          <p className="text-slate-500">Restoring session…</p>
         </div>
       );
     }
@@ -190,7 +190,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bg)]">
-        <p className="text-gray-400">Loading…</p>
+        <p className="text-slate-500">Loading…</p>
       </div>
     );
   }

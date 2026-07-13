@@ -35,15 +35,15 @@ export default function InvoicesManagementPage() {
     <div className="space-y-6">
       <header>
         <h2 className="text-2xl font-semibold">Invoice Parser</h2>
-        <p className="text-gray-500 text-sm">Upload Flipkart PDF invoices → structured Excel export</p>
+        <p className="text-slate-500 text-sm">Upload Flipkart PDF invoices → structured Excel export</p>
       </header>
       <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center space-y-4">
         <input ref={fileRef} type="file" accept=".pdf" multiple className="hidden" onChange={handleUpload} />
         <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading}
-          className="px-6 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg text-sm font-medium">
+          className="px-6 py-3 bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 rounded-lg text-sm font-medium">
           {uploading ? 'Parsing…' : 'Upload PDF Folder'}
         </button>
-        <p className="text-xs text-gray-500">Extracts: Order ID, Invoice No, Tracking ID, Address, Total, GST</p>
+        <p className="text-xs text-slate-500">Extracts: Order ID, Invoice No, Tracking ID, Address, Total, GST</p>
       </div>
     </div>
   );

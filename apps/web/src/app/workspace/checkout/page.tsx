@@ -264,7 +264,7 @@ export default function CheckoutPage() {
     opts: { type?: string; required?: boolean; min?: number; placeholder?: string } = {},
   ) => (
     <label className="block space-y-1">
-      <span className="text-sm text-gray-400">
+      <span className="text-sm text-slate-500">
         {label}
         {opts.required && <span className="text-red-400"> *</span>}
       </span>
@@ -294,21 +294,21 @@ export default function CheckoutPage() {
     <div className="max-w-3xl space-y-6">
       <header>
         <h2 className="text-2xl font-semibold">Checkout</h2>
-        <p className="text-gray-500 text-sm">
+        <p className="text-slate-500 text-sm">
           1) Fill all details here (use exact product URL for color/variant) → 2) Processing Orders → Run →
           3) Bot fills email, you enter OTP manually → 4) Opens your product URL → 5) Applies bank offer by name → checkout.
         </p>
       </header>
 
       {error && (
-        <div className="rounded-lg border border-red-500/50 bg-red-500/10 px-4 py-3 text-sm text-red-300 whitespace-pre-wrap">
+        <div className="rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm text-red-700 whitespace-pre-wrap">
           {error}
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">
+          <span className="text-sm text-slate-500">
             Product URL (exact color &amp; variant link)<span className="text-red-400"> *</span>
           </span>
           <textarea
@@ -326,7 +326,7 @@ export default function CheckoutPage() {
             className="w-full bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm font-mono break-all"
           />
         </label>
-        <p className="text-xs text-gray-500 -mt-2">
+        <p className="text-xs text-slate-500 -mt-2">
           Paste the full Flipkart product URL (must include https://www.flipkart.com/…). Short/partial fragments will be rejected.
         </p>
 
@@ -337,7 +337,7 @@ export default function CheckoutPage() {
         </div>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Account Emails <span className="text-red-400">*</span></span>
+          <span className="text-sm text-slate-500">Account Emails <span className="text-red-400">*</span></span>
           <div className="flex gap-2">
             <input
               required
@@ -360,7 +360,7 @@ export default function CheckoutPage() {
         </label>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Payment Option</span>
+          <span className="text-sm text-slate-500">Payment Option</span>
           <select
             value={form.paymentOption}
             onChange={(e) => setForm({ ...form, paymentOption: e.target.value })}
@@ -374,7 +374,7 @@ export default function CheckoutPage() {
 
         {form.paymentOption === 'Card' && (
           <label className="block space-y-1">
-            <span className="text-sm text-gray-400">Payment Card <span className="text-red-400">*</span></span>
+            <span className="text-sm text-slate-500">Payment Card <span className="text-red-400">*</span></span>
             <select
               value={form.cardId}
               onChange={(e) => setForm({ ...form, cardId: e.target.value })}
@@ -394,7 +394,7 @@ export default function CheckoutPage() {
 
         {form.paymentOption === 'GiftCard' && (
           <label className="block space-y-1">
-            <span className="text-sm text-gray-400">Gift Card <span className="text-red-400">*</span></span>
+            <span className="text-sm text-slate-500">Gift Card <span className="text-red-400">*</span></span>
             <select
               value={form.giftCardId}
               onChange={(e) => setForm({ ...form, giftCardId: e.target.value })}
@@ -435,9 +435,9 @@ export default function CheckoutPage() {
         {field('latestDeliveryDate', 'Latest Delivery Date', { type: 'date' })}
 
         <hr className="border-[var(--border)]" />
-        <p className="text-sm font-medium text-gray-300">
+        <p className="text-sm font-medium text-slate-700">
           Delivery Address <span className="text-red-400">*</span>
-          <span className="block text-xs font-normal text-gray-500 mt-0.5">
+          <span className="block text-xs font-normal text-slate-500 mt-0.5">
             Same fields as Flipkart &quot;Add delivery address&quot; — bot fills these automatically.
           </span>
         </p>
@@ -452,7 +452,7 @@ export default function CheckoutPage() {
         {field('locality', 'Road / Area / Colony', { required: true, placeholder: 'Sector 14, Karnal' })}
 
         <hr className="border-[var(--border)]" />
-        <p className="text-sm font-medium text-gray-300">GST Invoice (optional)</p>
+        <p className="text-sm font-medium text-slate-700">GST Invoice (optional)</p>
         {field('gstNumber', 'GSTIN', { placeholder: '22AAAAA0000A1Z5' })}
         {field('gstBusinessName', 'Business / Legal Name', { placeholder: 'Registered business name' })}
 
@@ -462,7 +462,7 @@ export default function CheckoutPage() {
             type="button"
             disabled={importing}
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5 disabled:opacity-50"
+            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-[var(--border)] hover:bg-slate-100 disabled:opacity-50"
           >
             <Upload size={14} />
             {importing ? 'Importing…' : 'Import CSV'}
@@ -470,7 +470,7 @@ export default function CheckoutPage() {
           <a
             href="/samples/sample_orders.csv"
             download
-            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5"
+            className="flex items-center gap-1.5 px-3 py-2 text-sm rounded-lg border border-[var(--border)] hover:bg-slate-100"
           >
             <Download size={14} />
             Sample CSV
@@ -480,11 +480,11 @@ export default function CheckoutPage() {
         <button
           type="submit"
           disabled={submitting}
-          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
+          className="w-full bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
         >
           {submitting ? 'Adding to queue…' : 'Add to Processing Queue'}
         </button>
-        <p className="text-xs text-gray-500 text-center">
+        <p className="text-xs text-slate-500 text-center">
           Order appears as <strong>Pending</strong> on Processing Orders. Select and click <strong>Run</strong> to start the bot.
         </p>
       </form>

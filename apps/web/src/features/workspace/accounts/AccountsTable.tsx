@@ -51,7 +51,7 @@ export function AccountsTable({
   return (
     <div className="rounded-xl border border-[var(--border)] overflow-x-auto">
       <table className="w-full text-sm min-w-[900px]">
-        <thead className="bg-[var(--surface)] text-gray-400 text-left">
+        <thead className="bg-[var(--surface)] text-slate-500 text-left">
           <tr>
             <th className="p-3 w-10">
               <input type="checkbox" checked={allPageSelected} onChange={onToggleSelectPage}
@@ -71,9 +71,9 @@ export function AccountsTable({
         </thead>
         <tbody>
           {loading ? (
-            <tr><td colSpan={11} className="p-6 text-center text-gray-500">Loading…</td></tr>
+            <tr><td colSpan={11} className="p-6 text-center text-slate-500">Loading…</td></tr>
           ) : pageRows.length === 0 ? (
-            <tr><td colSpan={11} className="p-6 text-center text-gray-500">No accounts — import CSV or create one</td></tr>
+            <tr><td colSpan={11} className="p-6 text-center text-slate-500">No accounts — import CSV or create one</td></tr>
           ) : (
             pageRows.map((row) => (
               <tr key={row.id} className="border-t border-[var(--border)]">
@@ -96,11 +96,11 @@ export function AccountsTable({
                     {/* Disabled while this row or a bulk login is in progress */}
                     <button type="button" disabled={loggingIn === row.id || bulkLogging}
                       onClick={() => onLogin(row.id)}
-                      className="text-xs px-2 py-1 rounded border border-emerald-700 text-emerald-400 hover:bg-emerald-950 disabled:opacity-50">
+                      className="text-xs px-2 py-1 rounded border border-emerald-600 text-emerald-700 hover:bg-emerald-50 disabled:opacity-50">
                       {loggingIn === row.id ? '…' : 'Login'}
                     </button>
                     <button type="button" onClick={() => onDelete(row.id)}
-                      className="text-red-400 hover:text-red-300">
+                      className="text-red-600 hover:text-red-800">
                       <Trash2 size={14} />
                     </button>
                   </div>

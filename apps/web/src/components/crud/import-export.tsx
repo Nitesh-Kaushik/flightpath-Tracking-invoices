@@ -39,7 +39,7 @@ export function ImportExportButtons({
       <button
         type="button"
         onClick={() => fileRef.current?.click()}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5"
+        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-slate-100"
       >
         <Upload size={14} />
         {importLabel}
@@ -47,7 +47,7 @@ export function ImportExportButtons({
       <button
         type="button"
         onClick={() => downloadExport(exportPath, exportFilename)}
-        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5"
+        className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-slate-100"
       >
         <Download size={14} />
         Export Excel

@@ -31,19 +31,19 @@ const RUNNABLE = ['Pending', 'Failed', 'ConstraintFailed', 'CaptchaBlocked', 'Ma
 const ACTIVE = ['Queued', 'LoggingIn', 'InCart', 'ApplyingOffers', 'Payment', 'PlacingOrder', 'ManualIntervention'];
 
 const STATUS_BADGE: Record<string, string> = {
-  Pending: 'bg-slate-600',
-  Queued: 'bg-gray-600 animate-pulse',
-  LoggingIn: 'bg-blue-600 animate-pulse',
-  InCart: 'bg-indigo-600 animate-pulse',
-  ApplyingOffers: 'bg-purple-600 animate-pulse',
-  Payment: 'bg-yellow-600 animate-pulse',
-  PlacingOrder: 'bg-amber-600 animate-pulse',
-  Success: 'bg-green-600',
-  Failed: 'bg-red-600',
-  CaptchaBlocked: 'bg-orange-600',
-  ManualIntervention: 'bg-violet-600 animate-pulse',
-  ConstraintFailed: 'bg-red-700',
-  Cancelled: 'bg-gray-700',
+  Pending: 'bg-slate-500 text-white',
+  Queued: 'bg-slate-400 text-white animate-pulse',
+  LoggingIn: 'bg-blue-600 text-white animate-pulse',
+  InCart: 'bg-indigo-600 text-white animate-pulse',
+  ApplyingOffers: 'bg-purple-600 text-white animate-pulse',
+  Payment: 'bg-yellow-600 text-white animate-pulse',
+  PlacingOrder: 'bg-amber-600 text-white animate-pulse',
+  Success: 'bg-green-600 text-white',
+  Failed: 'bg-red-600 text-white',
+  CaptchaBlocked: 'bg-orange-600 text-white',
+  ManualIntervention: 'bg-violet-600 text-white animate-pulse',
+  ConstraintFailed: 'bg-red-700 text-white',
+  Cancelled: 'bg-slate-200 text-slate-700',
 };
 
 const STATUS_HINT: Record<string, string> = {
@@ -308,15 +308,15 @@ function ProcessingContent() {
       <header className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h2 className="text-2xl font-semibold">Processing Orders</h2>
-          <p className="text-gray-500 text-sm">
+          <p className="text-slate-500 text-sm">
             Full flow: OTP login → product → cart → address → GST → offers → payment → order placed
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          <button type="button" onClick={load} className="p-2 rounded-lg border border-[var(--border)] hover:bg-white/5" title="Refresh">
+          <button type="button" onClick={load} className="p-2 rounded-lg border border-[var(--border)] hover:bg-slate-100" title="Refresh">
             <RefreshCw size={16} />
           </button>
-          <label className="text-sm text-gray-400">Concurrent</label>
+          <label className="text-sm text-slate-500">Concurrent</label>
           <select
             value={concurrency}
             onChange={(e) => saveConcurrency(Number(e.target.value))}
@@ -339,7 +339,7 @@ function ProcessingContent() {
       </header>
 
       {activeRun && (
-        <div className="rounded-lg border border-indigo-500/50 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
+        <div className="rounded-lg border border-indigo-500/50 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-800">
           <strong>Bot running:</strong> {activeRun.status} — {STATUS_HINT[activeRun.status] ?? 'In progress…'}
           {activeRun.cartTotal != null && ` · Cart ₹${activeRun.cartTotal}`}
         </div>
@@ -371,7 +371,7 @@ function ProcessingContent() {
 
       <div className="rounded-xl border border-[var(--border)] overflow-x-auto">
         <table className="w-full text-sm min-w-[960px]">
-          <thead className="bg-[var(--surface)] text-gray-400 text-left">
+          <thead className="bg-[var(--surface)] text-slate-500 text-left">
             <tr>
               <th className="p-3 w-10">
                 <input
@@ -394,12 +394,12 @@ function ProcessingContent() {
           <tbody>
             {loading && runs.length === 0 && (
               <tr>
-                <td colSpan={10} className="p-8 text-center text-gray-500">Loading…</td>
+                <td colSpan={10} className="p-8 text-center text-slate-500">Loading…</td>
               </tr>
             )}
             {!loading && runs.length === 0 && (
               <tr>
-                <td colSpan={10} className="p-8 text-center text-gray-500">
+                <td colSpan={10} className="p-8 text-center text-slate-500">
                   No orders. Add from <strong>Checkout</strong> → appears here as Pending → Run to buy.
                 </td>
               </tr>
@@ -421,10 +421,10 @@ function ProcessingContent() {
                 <td className="p-3">{run.currentIteration}/{run.repeatCount}</td>
                 <td className="p-3 font-mono text-xs text-green-400">{run.flipkartOrderId ?? '—'}</td>
                 <td className="p-3 min-w-[140px]">
-                  <span className={`px-2 py-0.5 rounded text-xs ${STATUS_BADGE[run.status] ?? 'bg-gray-600'}`}>
+                  <span className={`px-2 py-0.5 rounded text-xs ${STATUS_BADGE[run.status] ?? 'bg-slate-400 text-white'}`}>
                     {run.status}
                   </span>
-                  <p className="text-[10px] text-gray-500 mt-0.5">{STATUS_HINT[run.status]}</p>
+                  <p className="text-[10px] text-slate-500 mt-0.5">{STATUS_HINT[run.status]}</p>
                   {run.status === 'LoggingIn' && <OtpSubmitRow runId={run.id} onSubmitted={load} />}
                   {run.status === 'InCart' && <BankOfferSubmitRow runId={run.id} onSubmitted={load} />}
                   {run.status === 'ManualIntervention' && (
@@ -461,7 +461,7 @@ function ProcessingContent() {
 
 export default function ProcessingOrdersPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-gray-500">Loading…</div>}>
+    <Suspense fallback={<div className="p-8 text-slate-500">Loading…</div>}>
       <ProcessingContent />
     </Suspense>
   );

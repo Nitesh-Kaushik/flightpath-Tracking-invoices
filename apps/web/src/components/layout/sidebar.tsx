@@ -62,11 +62,11 @@ export function Sidebar() {
 
   return (
     <aside
-      className="sticky top-0 h-screen w-[var(--sidebar-width)] shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col"
+      className="sticky top-0 h-screen w-[var(--sidebar-width)] shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex flex-col shadow-sm"
     >
       <div className="p-5 border-b border-[var(--border)]">
-        <h1 className="text-lg font-bold tracking-tight">Flipkart Suite</h1>
-        <p className="text-xs text-gray-500 mt-1">Automation Control Center</p>
+        <h1 className="text-lg font-bold tracking-tight text-slate-900">Flipkart Suite</h1>
+        <p className="text-xs text-slate-500 mt-1">Automation Control Center</p>
       </div>
 
       <nav className="flex-1 overflow-y-auto p-3 space-y-4">
@@ -75,7 +75,7 @@ export function Sidebar() {
             href="/"
             className={clsx(
               'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm',
-              pathname === '/' ? 'bg-blue-600/20 text-blue-400' : 'text-gray-400 hover:bg-white/5',
+              pathname === '/' ? 'ui-nav-active' : 'ui-nav-idle',
             )}
           >
             <LayoutDashboard size={16} />
@@ -85,7 +85,7 @@ export function Sidebar() {
 
         {managementItems.length > 0 && (
           <div>
-            <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-gray-500">Management</p>
+            <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-slate-400">Management</p>
             <ul className="space-y-0.5">
               {managementItems.map((item) => (
                 <li key={item.href}>
@@ -93,7 +93,7 @@ export function Sidebar() {
                     href={item.href}
                     className={clsx(
                       'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
-                      pathname === item.href ? 'bg-blue-600/20 text-blue-400' : 'text-gray-400 hover:bg-white/5',
+                      pathname === item.href ? 'ui-nav-active' : 'ui-nav-idle',
                     )}
                   >
                     <item.icon size={16} />
@@ -107,7 +107,7 @@ export function Sidebar() {
 
         {workspaceItems.length > 0 && (
           <div>
-            <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-gray-500">Workspace</p>
+            <p className="px-3 mb-1 text-[10px] uppercase tracking-widest text-slate-400">Workspace</p>
             <ul className="space-y-0.5">
               {workspaceItems.map((item) => (
                 <li key={item.href}>
@@ -115,7 +115,7 @@ export function Sidebar() {
                     href={item.href}
                     className={clsx(
                       'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
-                      pathname === item.href ? 'bg-blue-600/20 text-blue-400' : 'text-gray-400 hover:bg-white/5',
+                      pathname === item.href ? 'ui-nav-active' : 'ui-nav-idle',
                     )}
                   >
                     <item.icon size={16} />
@@ -133,7 +133,7 @@ export function Sidebar() {
           href="/settings/account"
             className={clsx(
               'flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-colors',
-              pathname === '/settings/account' ? 'bg-blue-600/20 text-blue-400' : 'text-gray-400 hover:bg-white/5',
+              pathname === '/settings/account' ? 'ui-nav-active' : 'ui-nav-idle',
             )}
           >
             <Settings size={16} />

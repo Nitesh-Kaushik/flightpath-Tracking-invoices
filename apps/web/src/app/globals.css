@@ -2,17 +2,42 @@
 @tailwind components;
 @tailwind utilities;
 
+/**
+ * Light theme (default) — Flipkart Suite dashboard.
+ * Surfaces use CSS variables so EXE WebView + portal stay in sync after deploy.
+ */
 :root {
   --sidebar-width: 260px;
-  --bg: #0f1117;
-  --surface: #1a1d27;
-  --border: #2a2f3d;
-  --accent: #3b82f6;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --danger: #ef4444;
+  --bg: #f1f5f9;           /* page background — soft slate */
+  --surface: #ffffff;      /* cards, sidebar, tables */
+  --border: #e2e8f0;       /* hairlines */
+  --text: #0f172a;         /* primary text */
+  --muted: #64748b;        /* secondary labels */
+  --hover: #f1f5f9;        /* row / nav hover */
+  --nav-active-bg: #dbeafe;
+  --nav-active-text: #1d4ed8;
+  --accent: #2563eb;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
 }
 
 body {
-  @apply bg-[var(--bg)] text-gray-100 antialiased;
+  @apply bg-[var(--bg)] text-slate-900 antialiased;
+}
+
+/* Shared light-theme helpers (prefer these over dark-only opacity tricks) */
+@layer utilities {
+  .ui-hover {
+    @apply hover:bg-slate-100;
+  }
+  .ui-nav-idle {
+    @apply text-slate-600 hover:bg-slate-100;
+  }
+  .ui-nav-active {
+    @apply bg-blue-50 text-blue-700;
+  }
+  .ui-muted {
+    @apply text-slate-500;
+  }
 }

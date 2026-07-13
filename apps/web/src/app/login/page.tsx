@@ -31,8 +31,8 @@ export default function LoginPage() {
       >
         <div className="text-center mb-2">
           <h1 className="text-xl font-bold">Flipkart Suite</h1>
-          <p className="text-sm text-gray-500 mt-1">Sign in to continue</p>
-          <p className="text-xs text-gray-600 mt-2">
+          <p className="text-sm text-slate-500 mt-1">Sign in to continue</p>
+          <p className="text-xs text-slate-600 mt-2">
             Admins with an active session are signed in automatically.
           </p>
         </div>
@@ -40,7 +40,7 @@ export default function LoginPage() {
         {error && <p className="text-sm text-red-400 bg-red-500/10 rounded-lg p-2">{error}</p>}
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Email</span>
+          <span className="text-sm text-slate-500">Email</span>
           <input
             type="email"
             value={email}
@@ -51,7 +51,7 @@ export default function LoginPage() {
         </label>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Password</span>
+          <span className="text-sm text-slate-500">Password</span>
           <input
             type="password"
             value={password}
@@ -64,7 +64,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
+          className="w-full bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
         >
           {loading ? 'Signing in…' : 'Sign In'}
         </button>

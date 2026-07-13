@@ -86,7 +86,7 @@ export default function SmsApkPage() {
     <div className="space-y-6">
       <header>
         <h2 className="text-2xl font-semibold">SMS OTP Platform</h2>
-        <p className="text-gray-500 text-sm">
+        <p className="text-slate-500 text-sm">
           Unified OTP admin — same credentials as sms-otp-forwarder (e.g. admin@otp-platform.local)
         </p>
       </header>
@@ -95,7 +95,7 @@ export default function SmsApkPage() {
         <div className={`w-4 h-4 rounded-full ${connected ? 'bg-green-500 animate-pulse' : 'bg-red-500'}`} />
         <div>
           <p className="font-medium">{connected ? 'Flipkart APK listener connected' : 'Flipkart APK listener offline'}</p>
-          <p className="text-sm text-gray-500">
+          <p className="text-sm text-slate-500">
             {connected
               ? 'In-app OTP webhook active for checkout automation'
               : 'Configure android/sms-listener or sms-otp-forwarder APK on phones'}
@@ -107,7 +107,7 @@ export default function SmsApkPage() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-semibold">OTP Platform Admin</h3>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-500">
               {otpStatus?.configured
                 ? `Connected to ${otpStatus.url}`
                 : 'Set OTP_PLATFORM_URL in API .env to enable'}
@@ -118,28 +118,28 @@ export default function SmsApkPage() {
               href={adminUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-sm bg-blue-600 hover:bg-blue-500 px-4 py-2 rounded-lg"
+              className="text-sm bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg"
             >
               Open full OTP admin ↗
             </a>
           )}
         </div>
 
-        {loadingOtp && <p className="text-sm text-gray-400">Loading OTP platform…</p>}
+        {loadingOtp && <p className="text-sm text-slate-500">Loading OTP platform…</p>}
         {otpError && <p className="text-sm text-red-400">{otpError}</p>}
 
         {otpConfig && (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
             <div className="rounded-lg bg-[var(--bg)] p-3">
-              <p className="text-gray-500">Users</p>
+              <p className="text-slate-500">Users</p>
               <p className="text-xl font-semibold">{otpConfig.counts?.users ?? '—'}</p>
             </div>
             <div className="rounded-lg bg-[var(--bg)] p-3">
-              <p className="text-gray-500">Backend</p>
+              <p className="text-slate-500">Backend</p>
               <p className="font-medium">{otpConfig.backend ?? '—'}</p>
             </div>
             <div className="rounded-lg bg-[var(--bg)] p-3 col-span-2">
-              <p className="text-gray-500">PC wait command</p>
+              <p className="text-slate-500">PC wait command</p>
               <p className="font-mono text-xs truncate">{otpConfig.endpoints?.otpWait ?? 'python otp_platform.py wait-key FP-…'}</p>
             </div>
           </div>
@@ -147,7 +147,7 @@ export default function SmsApkPage() {
 
         {otpUsers.length > 0 && (
           <table className="w-full text-sm rounded-xl border border-[var(--border)] overflow-hidden">
-            <thead className="bg-[var(--bg)] text-gray-400 text-left">
+            <thead className="bg-[var(--bg)] text-slate-500 text-left">
               <tr>
                 <th className="p-3">Name</th>
                 <th className="p-3">Email / Phone</th>
@@ -173,7 +173,7 @@ export default function SmsApkPage() {
 
       {sessions.length > 0 && (
         <table className="w-full text-sm rounded-xl border border-[var(--border)] overflow-hidden">
-          <thead className="bg-[var(--surface)] text-gray-400 text-left">
+          <thead className="bg-[var(--surface)] text-slate-500 text-left">
             <tr>
               <th className="p-3">Device</th>
               <th className="p-3">Last Heartbeat</th>

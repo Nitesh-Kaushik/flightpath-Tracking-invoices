@@ -53,12 +53,12 @@ interface TrackingSyncRun {
 }
 
 const SYNC_STATUS_BADGE: Record<string, string> = {
-  Queued: 'bg-gray-600 animate-pulse',
-  LoggingIn: 'bg-blue-600 animate-pulse',
-  Running: 'bg-indigo-600 animate-pulse',
-  Success: 'bg-green-600',
-  Failed: 'bg-red-600',
-  Cancelled: 'bg-gray-700',
+  Queued: 'bg-slate-400 text-white animate-pulse',
+  LoggingIn: 'bg-blue-600 text-white animate-pulse',
+  Running: 'bg-indigo-600 text-white animate-pulse',
+  Success: 'bg-green-600 text-white',
+  Failed: 'bg-red-600 text-white',
+  Cancelled: 'bg-slate-200 text-slate-700',
 };
 
 const SYNC_STATUS_HINT: Record<string, string> = {
@@ -270,7 +270,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
       <div className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold">Sync Orders from Flipkart</h3>
-          <p className="text-xs text-gray-500 mt-0.5">
+          <p className="text-xs text-slate-500 mt-0.5">
             Select account and period, then Run — opens Flipkart in Chrome, fills email, fetches OTP from Instamail
             automatically (same as Processing Orders), then scrapes order tracking.
           </p>
@@ -280,7 +280,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
             type="button"
             onClick={() => void refreshAll()}
             disabled={refreshing}
-            className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-white/5 disabled:opacity-60"
+            className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-slate-100 disabled:opacity-60"
             title="Refresh sync status and table"
           >
             {refreshing ? 'Refreshing…' : 'Refresh'}
@@ -289,7 +289,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
             type="button"
             disabled={stoppingAll || (!hasActiveRun && !runs.some((r) => STOPPABLE_SYNC_STATUSES.includes(r.status as typeof STOPPABLE_SYNC_STATUSES[number])))}
             onClick={() => void stopAll()}
-            className="text-xs px-3 py-1.5 rounded-lg border border-red-700 text-red-400 hover:bg-red-950 disabled:opacity-40"
+            className="text-xs px-3 py-1.5 rounded-lg border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-40"
             title="Stop every running / queued sync and close Chrome"
           >
             {stoppingAll ? 'Stopping…' : 'Stop All'}
@@ -306,7 +306,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="space-y-1">
-          <span className="block text-xs text-gray-400">Account</span>
+          <span className="block text-xs text-slate-500">Account</span>
           <select
             value={accountId}
             onChange={(e) => setAccountId(e.target.value)}
@@ -320,7 +320,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
         </label>
 
         <label className="space-y-1">
-          <span className="block text-xs text-gray-400">Period</span>
+          <span className="block text-xs text-slate-500">Period</span>
           <select
             value={period}
             onChange={(e) => setPeriod(e.target.value)}
@@ -336,7 +336,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
           type="button"
           disabled={starting || hasActiveRun || stoppingAll || !accountId}
           onClick={() => void startSync()}
-          className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50"
+          className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50"
           title={hasActiveRun ? 'Wait for the current sync to finish (or Stop it first)' : undefined}
         >
           {starting ? 'Starting…' : 'Run'}
@@ -350,7 +350,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{r.account?.email ?? r.accountId}</span>
                 <div className="flex items-center gap-2">
-                  <span className={`px-2 py-0.5 rounded text-xs ${SYNC_STATUS_BADGE[r.status] ?? 'bg-gray-600'}`}>
+                  <span className={`px-2 py-0.5 rounded text-xs ${SYNC_STATUS_BADGE[r.status] ?? 'bg-slate-400 text-white'}`}>
                     {r.status}
                   </span>
                   {STOPPABLE_SYNC_STATUSES.includes(r.status) && (
@@ -358,17 +358,17 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
                       type="button"
                       disabled={stoppingIds.has(r.id) || stoppingAll}
                       onClick={() => void stopRun(r.id)}
-                      className="text-xs px-2 py-0.5 rounded border border-red-700 text-red-400 hover:bg-red-950 disabled:opacity-40"
+                      className="text-xs px-2 py-0.5 rounded border border-red-300 text-red-700 hover:bg-red-50 disabled:opacity-40"
                     >
                       {stoppingIds.has(r.id) ? 'Stopping…' : 'Stop'}
                     </button>
                   )}
                   {r.status === 'Cancelled' && (
-                    <span className="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300">Cancelled</span>
+                    <span className="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700">Cancelled</span>
                   )}
                 </div>
               </div>
-              <p className="text-xs text-gray-400 mt-1">
+              <p className="text-xs text-slate-500 mt-1">
                 {r.status === 'Success'
                   ? `Done — ${r.ordersScraped} order(s) synced`
                   : r.status === 'Cancelled'
@@ -376,7 +376,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
                     : SYNC_STATUS_HINT[r.status] ?? r.errorMessage ?? r.message ?? 'Working…'}
               </p>
               {r.ordersScraped > 0 && r.status !== 'Success' && (
-                <p className="text-[11px] text-gray-500">{r.ordersScraped} order(s) scraped so far</p>
+                <p className="text-[11px] text-slate-500">{r.ordersScraped} order(s) scraped so far</p>
               )}
               {r.status === 'LoggingIn' && (
                 <TrackingOtpRow syncRunId={r.id} onSubmitted={() => void loadRuns()} />
@@ -428,10 +428,10 @@ export default function TrackingPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-2xl font-semibold">Tracking</h2>
-          <p className="text-gray-500 text-sm">Multi-tier order tracking with delivery OTP and return/refund status</p>
+          <p className="text-slate-500 text-sm">Multi-tier order tracking with delivery OTP and return/refund status</p>
         </div>
         <button type="button" onClick={() => downloadExport('/api/tracking/export', 'master-tracking-report.xlsx')}
-          className="text-sm px-4 py-2 bg-blue-600 rounded-lg">
+          className="text-sm px-4 py-2 bg-blue-600 text-white rounded-lg">
           Export master report
         </button>
       </header>
@@ -441,7 +441,7 @@ export default function TrackingPage() {
       <div className="flex gap-2">
         {(['recent', 'fast', 'merged'] as const).map((t) => (
           <button key={t} type="button" onClick={() => setTab(t)}
-            className={`px-3 py-1.5 text-sm rounded-lg capitalize ${tab === t ? 'bg-blue-600' : 'border border-[var(--border)]'}`}>
+            className={`px-3 py-1.5 text-sm rounded-lg capitalize ${tab === t ? 'bg-blue-600 text-white' : 'border border-[var(--border)]'}`}>
             {t === 'recent' ? 'Recent Orders' : t === 'fast' ? 'Fast Tracking' : 'Merged'}
           </button>
         ))}
@@ -451,13 +451,13 @@ export default function TrackingPage() {
         <div className="flex gap-2">
           <input value={orderId} onChange={(e) => setOrderId(e.target.value)} placeholder="Flipkart Order ID"
             className="flex-1 bg-[var(--surface)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm" />
-          <button type="button" onClick={addFastTrack} className="px-4 py-2 bg-blue-600 rounded-lg text-sm">Add</button>
+          <button type="button" onClick={addFastTrack} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">Add</button>
         </div>
       )}
 
       <div className="rounded-xl border border-[var(--border)] overflow-x-auto">
         <table className="w-full text-sm min-w-[1100px]">
-          <thead className="bg-[var(--surface)] text-gray-400 text-left">
+          <thead className="bg-[var(--surface)] text-slate-500 text-left">
             <tr>
               <th className="p-3">Order ID</th>
               <th className="p-3">Account</th>

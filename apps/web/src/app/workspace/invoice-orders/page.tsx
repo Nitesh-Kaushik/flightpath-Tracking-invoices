@@ -82,16 +82,16 @@ export default function InvoiceOrdersPage() {
       <header className="flex justify-between items-start">
         <div>
           <h2 className="text-2xl font-semibold">Invoice Orders</h2>
-          <p className="text-gray-500 text-sm">Delivered orders — parse PDFs or download selected</p>
+          <p className="text-slate-500 text-sm">Delivered orders — parse PDFs or download selected</p>
         </div>
         <div className="flex gap-2">
           <input ref={fileRef} type="file" accept=".pdf" multiple className="hidden" onChange={uploadPdfs} />
           <button type="button" onClick={() => fileRef.current?.click()}
-            className="px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-white/5">
+            className="px-3 py-1.5 text-sm rounded-lg border border-[var(--border)] hover:bg-slate-100">
             Upload PDFs
           </button>
           <button type="button" onClick={downloadSelected} disabled={selected.size === 0}
-            className="px-3 py-1.5 text-sm rounded-lg bg-blue-600 disabled:opacity-50">
+            className="px-3 py-1.5 text-sm rounded-lg bg-blue-600 text-white disabled:opacity-50">
             Download Selected ({selected.size})
           </button>
         </div>
@@ -99,7 +99,7 @@ export default function InvoiceOrdersPage() {
 
       <div className="rounded-xl border border-[var(--border)] overflow-x-auto">
         <table className="w-full text-sm min-w-[700px]">
-          <thead className="bg-[var(--surface)] text-gray-400 text-left">
+          <thead className="bg-[var(--surface)] text-slate-500 text-left">
             <tr>
               <th className="p-3 w-8" />
               <th className="p-3">Order ID</th>

@@ -33,20 +33,20 @@ export function AccountsPageView() {
       <header className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-semibold">Flipkart Accounts</h2>
-          <p className="text-gray-500 text-sm mt-1">
+          <p className="text-slate-500 text-sm mt-1">
             Manage login identities (max {ACCOUNTS_PAGE_SIZE} per page). EXE/portal: Chrome opens on your PC via local agent;
             local PULL-AND-RUN: Chrome on this machine. Use Refresh status after login for Status / Last Login.
           </p>
         </div>
         <button type="button" onClick={() => s.setShowModal(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-500">
+          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 text-white">
           <Plus size={14} />
           New Account
         </button>
       </header>
 
       {s.error && (
-        <div className="text-sm text-red-400 border border-red-900/50 bg-red-950/30 rounded-lg px-3 py-2">
+        <div className="text-sm text-red-700 border border-red-200 bg-red-50 rounded-lg px-3 py-2">
           {s.error}
         </div>
       )}
@@ -78,7 +78,7 @@ export function AccountsPageView() {
         onDelete={s.handleDelete}
       />
 
-      <div className="flex items-center justify-between text-sm text-gray-400">
+      <div className="flex items-center justify-between text-sm text-slate-500">
         <span>
           Page {s.page + 1} of {s.totalPages} · {s.rows.length} account{s.rows.length === 1 ? '' : 's'}
         </span>

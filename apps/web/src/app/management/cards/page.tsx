@@ -151,7 +151,7 @@ export default function CardsPage() {
   );
 })}
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Save</button>
+              <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Save</button>
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>
             </div>
           </form>

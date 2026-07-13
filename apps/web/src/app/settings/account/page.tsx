@@ -53,21 +53,21 @@ export default function AccountSettingsPage() {
     <div className="max-w-lg space-y-6">
       <header>
         <h2 className="text-2xl font-semibold">Account Settings</h2>
-        <p className="text-gray-500 text-sm mt-1">
+        <p className="text-slate-500 text-sm mt-1">
           Change your login email and password. {isAdmin ? 'Applies to your admin session across the suite.' : ''}
         </p>
       </header>
 
       <form onSubmit={handleSubmit} className="space-y-4 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6">
-        <div className="text-sm text-gray-400">
-          Role: <span className="text-gray-200">{user?.role}</span>
+        <div className="text-sm text-slate-500">
+          Role: <span className="text-slate-800">{user?.role}</span>
         </div>
 
         {message && <p className="text-sm text-green-400 bg-green-500/10 rounded-lg p-2">{message}</p>}
         {error && <p className="text-sm text-red-400 bg-red-500/10 rounded-lg p-2">{error}</p>}
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Display name</span>
+          <span className="text-sm text-slate-500">Display name</span>
           <input
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -76,7 +76,7 @@ export default function AccountSettingsPage() {
         </label>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Login email</span>
+          <span className="text-sm text-slate-500">Login email</span>
           <input
             type="email"
             value={form.newEmail}
@@ -89,7 +89,7 @@ export default function AccountSettingsPage() {
         <hr className="border-[var(--border)]" />
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Current password (required)</span>
+          <span className="text-sm text-slate-500">Current password (required)</span>
           <input
             type="password"
             value={form.currentPassword}
@@ -100,7 +100,7 @@ export default function AccountSettingsPage() {
         </label>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">New password (optional, min 8 chars)</span>
+          <span className="text-sm text-slate-500">New password (optional, min 8 chars)</span>
           <input
             type="password"
             value={form.newPassword}
@@ -111,7 +111,7 @@ export default function AccountSettingsPage() {
         </label>
 
         <label className="block space-y-1">
-          <span className="text-sm text-gray-400">Confirm new password</span>
+          <span className="text-sm text-slate-500">Confirm new password</span>
           <input
             type="password"
             value={form.confirmPassword}
@@ -121,16 +121,16 @@ export default function AccountSettingsPage() {
         </label>
 
         {user?.role === 'SUPER_ADMIN' && (
-          <p className="text-xs text-gray-500">
-            After changing the super-admin email or password, update VPS <code className="text-gray-400">SEED_ADMIN_*</code> only if you use{' '}
-            <code className="text-gray-400">SEED_ADMIN_FORCE_SYNC=true</code> on deploy.
+          <p className="text-xs text-slate-500">
+            After changing the super-admin email or password, update VPS <code className="text-slate-500">SEED_ADMIN_*</code> only if you use{' '}
+            <code className="text-slate-500">SEED_ADMIN_FORCE_SYNC=true</code> on deploy.
           </p>
         )}
 
         <button
           type="submit"
           disabled={saving}
-          className="w-full bg-blue-600 hover:bg-blue-500 disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
+          className="w-full bg-blue-600 hover:bg-blue-500 text-white disabled:opacity-50 rounded-lg py-2.5 text-sm font-medium"
         >
           {saving ? 'Saving…' : 'Save login details'}
         </button>

@@ -23,7 +23,7 @@ export function SupercoinsTable({ loading, pageRows }: Props) {
   return (
     <div className="rounded-xl border border-[var(--border)] overflow-x-auto">
       <table className="w-full text-sm min-w-[720px]">
-        <thead className="bg-[var(--surface)] text-gray-400 text-left">
+        <thead className="bg-[var(--surface)] text-slate-500 text-left">
           <tr>
             <th className="p-3">Email</th>
             <th className="p-3">Session</th>
@@ -35,9 +35,9 @@ export function SupercoinsTable({ loading, pageRows }: Props) {
         </thead>
         <tbody>
           {loading ? (
-            <tr><td colSpan={6} className="p-6 text-center text-gray-500">Loading…</td></tr>
+            <tr><td colSpan={6} className="p-6 text-center text-slate-500">Loading…</td></tr>
           ) : pageRows.length === 0 ? (
-            <tr><td colSpan={6} className="p-6 text-center text-gray-500">No accounts — add them on Flipkart Accounts tab</td></tr>
+            <tr><td colSpan={6} className="p-6 text-center text-slate-500">No accounts — add them on Flipkart Accounts tab</td></tr>
           ) : (
             pageRows.map((row) => (
               <tr key={row.id} className="border-t border-[var(--border)]">

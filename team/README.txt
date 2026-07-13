@@ -37,3 +37,7 @@ LOGIN (local): admin@flipkart-suite.local / Admin@12345
 GUIDE: docs\TEAM_DEV_PLAYBOOK.md | docs\DESKTOP_CLIENT_EXE.md
 
 RULES: never push main as team (use PR); no Cursor traces; schema = lead
+
+BATS: do NOT edit bats for every feature change — only when workflow/scripts change.
+      PULL-AND-RUN already pulls latest code from GitHub.
+THEME: light UI (globals.css) — same on local, git, VPS after deploy.

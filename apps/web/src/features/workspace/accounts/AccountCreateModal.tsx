@@ -43,7 +43,7 @@ export function AccountCreateModal({ form, onChange, onSubmit, onClose }: Props)
           Manual OTP (skip APK — you type OTP in the browser window)
         </label>
         <div className="flex gap-2 pt-2">
-          <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Create</button>
+          <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Create</button>
           <button type="button" onClick={onClose} className="flex-1 border border-[var(--border)] rounded-lg py-2 text-sm">Cancel</button>
         </div>
       </form>

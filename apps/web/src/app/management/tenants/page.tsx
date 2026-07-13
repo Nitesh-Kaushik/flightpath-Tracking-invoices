@@ -141,11 +141,11 @@ export default function TenantsPage() {
               onChange={(e) => setForm({ ...form, billingEmail: e.target.value })}
               className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm"
             />
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-slate-500">
               Subscription starts today and ends after {form.subscriptionMonths} month(s).
             </p>
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">
+              <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">
                 Create
               </button>
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 border rounded-lg py-2 text-sm">

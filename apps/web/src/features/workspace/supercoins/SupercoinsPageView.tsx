@@ -22,7 +22,7 @@ export function SupercoinsPageView() {
       <header className="flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h2 className="text-2xl font-semibold">SuperCoins &amp; Wallet balance</h2>
-          <p className="text-gray-500 text-sm mt-1">
+          <p className="text-slate-500 text-sm mt-1">
             Balances from Flipkart Accounts logged-in sessions. Log in on the Accounts tab first, then refresh here.
           </p>
         </div>
@@ -38,14 +38,14 @@ export function SupercoinsPageView() {
       </header>
 
       {s.error && (
-        <div className="text-sm text-red-400 border border-red-900/50 bg-red-950/30 rounded-lg px-3 py-2">
+        <div className="text-sm text-red-700 border border-red-200 bg-red-50 rounded-lg px-3 py-2">
           {s.error}
         </div>
       )}
 
       <SupercoinsTable loading={s.loading} pageRows={s.pageRows} />
 
-      <div className="flex items-center justify-between text-sm text-gray-400">
+      <div className="flex items-center justify-between text-sm text-slate-500">
         <span>Page {s.page + 1} of {s.totalPages} · {s.rows.length} account{s.rows.length === 1 ? '' : 's'}</span>
         <div className="flex gap-2">
           <button type="button" disabled={s.page === 0} onClick={() => s.setPage((p) => p - 1)}

@@ -82,6 +82,20 @@ apps/api/src/modules/<feature>/
 Keep the agent running (`RUN-EXE` or `RUN-LOCAL-AGENT`) whenever you Login / refresh SuperCoins / add gift cards / checkout against VPS.  
 Details: `docs/DESKTOP_CLIENT_EXE.md`
 
+### FAQ
+
+**Do we change bat files on every code update?**  
+No. Bats are only updated when the *workflow* changes (new script, new env var, new deploy step). Day-to-day feature work: pull → code → `PUSH.bat` / lead `UPLOAD-GIT-VPS.bat`. `PULL-AND-RUN.bat` already pulls latest code.
+
+**Where does Chrome run vs where is data stored?**  
+Local `PULL-AND-RUN`: Chrome + DB on your PC. EXE / production portal: data on VPS; Chrome on your PC via desktop-agent; Status / balances / orders sync to the server so portal and EXE both show updates.
+
+**Cursor traces?**  
+Already blocked by `.githooks` (`prepare-commit-msg` + `commit-msg`). Run `npm run hooks:install` after clone. Turn off Cursor Attribution in settings. Do not rewrite old history unless lead asks.
+
+**UI theme**  
+Light theme is default (`apps/web/src/app/globals.css`). Same CSS ships to local, GitHub, and VPS on deploy.
+
 ---
 
 ## 5. Account Type quick rules

@@ -85,7 +85,7 @@ export default function MembersPage() {
           { key: 'name', label: 'Name' },
           { key: 'email', label: 'Email' },
           { key: 'role', label: 'Role', render: (r) => (
-            <span className={r.role === 'ADMIN' ? 'text-amber-400' : 'text-gray-300'}>{r.role}</span>
+            <span className={r.role === 'ADMIN' ? 'text-amber-400' : 'text-slate-700'}>{r.role}</span>
           )},
           { key: 'isActive', label: 'Status', render: (r) => (
             <button type="button" onClick={() => apiFetch(`/api/members/${r.id}/toggle`, { method: 'PATCH' }).then(load)}
@@ -102,7 +102,7 @@ export default function MembersPage() {
           )},
           { key: 'permissions', label: 'Access', render: (r) => (
             r.role === 'ADMIN' ? (
-              <span className="text-xs text-gray-500">All modules</span>
+              <span className="text-xs text-slate-500">All modules</span>
             ) : (
               <button type="button" onClick={() => { setEditingPerms(r.id); setPerms(r.permissions ?? {}); }}
                 className="text-blue-400 text-xs hover:underline">Edit Permissions</button>
@@ -142,10 +142,10 @@ export default function MembersPage() {
               </div>
             )}
             {form.role === 'ADMIN' && (
-              <p className="text-xs text-gray-500">Admins get all workspace modules and can add/edit members. Super-admin controls delete and SMS OTP platform.</p>
+              <p className="text-xs text-slate-500">Admins get all workspace modules and can add/edit members. Super-admin controls delete and SMS OTP platform.</p>
             )}
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Create</button>
+              <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Create</button>
               <button type="button" onClick={() => setShowModal(false)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>
             </div>
           </form>
@@ -163,7 +163,7 @@ export default function MembersPage() {
             <input placeholder="New password (optional)" type="password" value={editForm.password} onChange={(e) => setEditForm({ ...editForm, password: e.target.value })}
               className="w-full bg-[var(--bg)] border border-[var(--border)] rounded-lg px-3 py-2 text-sm" />
             <div className="flex gap-2">
-              <button type="submit" className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Save</button>
+              <button type="submit" className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Save</button>
               <button type="button" onClick={() => setEditingMember(null)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>
             </div>
           </form>
@@ -183,7 +183,7 @@ export default function MembersPage() {
               ))}
             </div>
             <div className="flex gap-2">
-              <button type="button" onClick={() => savePerms(editingPerms)} className="flex-1 bg-blue-600 rounded-lg py-2 text-sm">Save</button>
+              <button type="button" onClick={() => savePerms(editingPerms)} className="flex-1 bg-blue-600 text-white rounded-lg py-2 text-sm">Save</button>
               <button type="button" onClick={() => setEditingPerms(null)} className="flex-1 border rounded-lg py-2 text-sm">Cancel</button>
             </div>
           </div>

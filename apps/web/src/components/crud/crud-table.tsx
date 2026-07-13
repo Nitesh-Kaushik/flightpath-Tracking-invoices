@@ -44,7 +44,7 @@ export function CrudTable<T extends { id: string }>({
       <header className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold">{title}</h2>
-          {subtitle && <p className="text-gray-500 text-sm mt-1">{subtitle}</p>}
+          {subtitle && <p className="text-slate-500 text-sm mt-1">{subtitle}</p>}
         </div>
         <div className="flex items-center gap-2">
           {toolbar}
@@ -52,7 +52,7 @@ export function CrudTable<T extends { id: string }>({
             <button
               type="button"
               onClick={onCreate}
-              className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-500"
+              className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 text-white"
             >
               <Plus size={14} />
               {createLabel}
@@ -63,7 +63,7 @@ export function CrudTable<T extends { id: string }>({
 
       <div className="rounded-xl border border-[var(--border)] overflow-hidden">
         <table className="w-full text-sm">
-        <thead className="bg-[var(--surface)] text-gray-400 text-left">
+        <thead className="bg-[var(--surface)] text-slate-500 text-left">
   <tr>
 
     {onSelectedIdsChange && (
@@ -96,9 +96,9 @@ export function CrudTable<T extends { id: string }>({
 </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={columns.length + 1} className="p-6 text-center text-gray-500">Loading…</td></tr>
+              <tr><td colSpan={columns.length + 1} className="p-6 text-center text-slate-500">Loading…</td></tr>
             ) : rows.length === 0 ? (
-              <tr><td colSpan={columns.length + 1} className="p-6 text-center text-gray-500">No records</td></tr>
+              <tr><td colSpan={columns.length + 1} className="p-6 text-center text-slate-500">No records</td></tr>
             ) : (
               rows.map((row) => (
                 <tr key={row.id} className="border-t border-[var(--border)]">
@@ -134,7 +134,7 @@ export function CrudTable<T extends { id: string }>({
                           await onDelete(row.id);
                           setDeleting(null);
                         }}
-                        className="text-red-400 hover:text-red-300 disabled:opacity-50"
+                        className="text-red-600 hover:text-red-800 disabled:opacity-50"
                       >
                         <Trash2 size={14} />
                       </button>

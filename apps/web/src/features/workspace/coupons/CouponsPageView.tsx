@@ -57,7 +57,7 @@ export function CouponsPageView() {
   return (
     <div className="space-y-4">
       {error && (
-        <div className="text-sm text-red-400 border border-red-900/50 bg-red-950/30 rounded-lg px-3 py-2">
+        <div className="text-sm text-red-700 border border-red-200 bg-red-50 rounded-lg px-3 py-2">
           {error}
         </div>
       )}
