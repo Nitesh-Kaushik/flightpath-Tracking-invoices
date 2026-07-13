@@ -13,6 +13,9 @@ import {
 } from '@flipkart/database';
 import { decryptCard, decryptGiftCard } from './crypto';
 import { otpSessionManager } from './otp-session-manager';
+import { isOtpPlatformConfigured } from './otp-platform-client';
+import { isInstamailWebmailConfigured } from './instamail-otp-client';
+import { decryptAccountPassword } from './crypto';
 import { bankOfferSessionManager, type BankOfferOption } from './bank-offer-session-manager';
 import {
   isDemoAtProductPage,
@@ -128,7 +131,7 @@ export class FlipkartCheckoutBot {
     throw new Error(`Could not fill field: ${list[0]}`);
   }
 
-  private async dismissPopups(): Promise<void> {
+  private async dismissPopups(skipEscape = false): Promise<void> {
     const page = this.page!;
     const closers = [
       'button:has-text("✕")',
@@ -142,7 +145,9 @@ export class FlipkartCheckoutBot {
     for (const sel of closers) {
       await page.locator(sel).first().click({ timeout: 800 }).catch(() => {});
     }
-    await page.keyboard.press('Escape').catch(() => {});
+    if (!skipEscape) {
+      await page.keyboard.press('Escape').catch(() => {});
+    }
   }
 
   /** Click the first visible, safe selector (never footer/help links). */
@@ -195,17 +200,74 @@ export class FlipkartCheckoutBot {
     return clicked;
   }
 
-  /** Select a saved address card matching PIN code. */
-  private async selectSavedAddress(pinCode: string): Promise<boolean> {
+  /** Select a saved address card at checkout matching pin / name / mobile / locality. */
+  private async selectSavedAddress(
+    run: Pick<OrderRun, 'pinCode' | 'addressFullName' | 'addressMobile' | 'locality' | 'fullAddress'>,
+  ): Promise<boolean> {
     const page = this.page!;
+    const pin = run.pinCode.trim();
+    const name = run.addressFullName.trim().toLowerCase();
+    const mobile = run.addressMobile.replace(/\D/g, '').slice(-10);
+    const locality = run.locality.trim().toLowerCase();
+    const house = run.fullAddress.trim().toLowerCase();
+
+    const clicked = await page
+      .evaluate(
+        ({ pinCode, nameHint, mobileHint, localityHint, houseHint }) => {
+          const norm = (s: string) => s.replace(/\s+/g, ' ').trim().toLowerCase();
+          const cards = [...document.querySelectorAll('label, div, li, button, [role="radio"], [role="button"]')].filter(
+            (el) => {
+              const t = norm(el.textContent ?? '');
+              return t.includes(pinCode) && t.length > 20 && t.length < 450;
+            },
+          ) as HTMLElement[];
+
+          let best: HTMLElement | null = null;
+          let bestScore = 0;
+          for (const el of cards) {
+            const t = norm(el.textContent ?? '');
+            let score = 15;
+            if (nameHint && t.includes(nameHint)) score += 35;
+            if (mobileHint && t.includes(mobileHint)) score += 25;
+            if (localityHint && t.includes(localityHint)) score += 20;
+            if (houseHint && houseHint.length > 2 && t.includes(houseHint)) score += 15;
+            if (score > bestScore) {
+              bestScore = score;
+              best = el;
+            }
+          }
+          if (!best || bestScore < 15) return false;
+          best.scrollIntoView({ block: 'center', behavior: 'instant' });
+          best.click();
+          return true;
+        },
+        { pinCode: pin, nameHint: name, mobileHint: mobile, localityHint: locality, houseHint: house },
+      )
+      .catch(() => false);
+
+    if (clicked) {
+      await page.waitForTimeout(600);
+      await this.clickFirst([
+        'text=Deliver Here',
+        'text=DELIVER HERE',
+        'text=Save and Deliver Here',
+        'text=Save & Deliver Here',
+        'text=Continue',
+        'text=CONTINUE',
+      ]);
+      console.log('[checkout-bot] Saved delivery address selected at checkout');
+      return true;
+    }
+
     try {
       const card = page
         .locator(
-          `xpath=//*[contains(.,'${pinCode}') and (self::label or self::div or self::span)][not(ancestor::*[contains(@class,'breadcrumb')])]`,
+          `xpath=//*[contains(.,'${pin}') and (self::label or self::div or self::span)][not(ancestor::*[contains(@class,'breadcrumb')])]`,
         )
         .first();
       if (await card.isVisible({ timeout: 3000 })) {
         await card.click({ timeout: 4000 });
+        await this.clickFirst(['text=Deliver Here', 'text=DELIVER HERE', 'text=Continue']);
         return true;
       }
     } catch {
@@ -328,7 +390,7 @@ export class FlipkartCheckoutBot {
       };
 
       const onOtp = (otp: string) => {
-        console.log('[checkout-bot] OTP received from Processing Orders');
+        console.log('[checkout-bot] OTP received — filling automatically');
         finish(otp);
       };
 
@@ -357,6 +419,7 @@ export class FlipkartCheckoutBot {
         clearTimeout(timer);
         clearInterval(pollLogin);
         otpSessionManager.off(`otp:${sessionId}`, onOtp);
+        otpSessionManager.stopAllPolls(sessionId);
       };
 
       otpSessionManager.once(`otp:${sessionId}`, onOtp);
@@ -695,17 +758,24 @@ export class FlipkartCheckoutBot {
       .catch(() => page.click('text=Request OTP'));
 
     const sessionId = await otpSessionManager.createSession(account.email, run.id);
+    otpSessionManager.startAutoOtpPolls(sessionId, account);
+    const hasAutoOtp =
+      Boolean(account.otpKey) ||
+      isOtpPlatformConfigured() ||
+      (isInstamailWebmailConfigured() && Boolean(decryptAccountPassword(account)));
     await this.callbacks.onNotification(
       'OTP_WAITING',
       'OTP required',
-      `Enter OTP on Processing Orders OR type in Chrome for ${account.email}`,
+      hasAutoOtp
+        ? `Auto OTP (Instamail/SMS) for ${account.email} — or type in Chrome / Processing Orders`
+        : `Enter OTP on Processing Orders OR type in Chrome for ${account.email}`,
     );
     await this.callbacks.onStatusChange(OrderRunStatus.LoggingIn, {
       step: 'awaiting_otp',
       otpSessionId: sessionId,
     });
 
-    console.log('[checkout-bot] Waiting for OTP — type in Chrome or paste on Processing Orders…');
+    console.log('[checkout-bot] Waiting for OTP — auto-poll + Chrome / Processing Orders fallback…');
     const otp = await this.waitForOtpOrBrowserLogin(sessionId);
 
     if (otp) {
@@ -801,13 +871,36 @@ export class FlipkartCheckoutBot {
   private async waitForProductPageReady(): Promise<void> {
     const page = this.page!;
     await page.waitForLoadState('domcontentloaded').catch(() => {});
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
     await Promise.race([
-      page.locator('button, [role="button"], div, a').filter({ hasText: /add to cart|buy now at|buy now|buy at/i })
-        .first().waitFor({ state: 'visible', timeout: 20000 }),
-      page.locator('[class*="selling-price"], [class*="price"]').first()
-        .waitFor({ state: 'visible', timeout: 20000 }),
+      page
+        .waitForFunction(
+          () => {
+            const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+            const agg = (root: Element) => {
+              const parts = [...root.querySelectorAll('div[dir="auto"]')]
+                .map((d) => norm(d.textContent ?? ''))
+                .filter(Boolean);
+              if (parts.length >= 2) return norm(parts.join(''));
+              return norm((root as HTMLElement).innerText ?? root.textContent ?? '');
+            };
+            for (const el of document.querySelectorAll('div, button, [role="button"], a')) {
+              const t = agg(el);
+              if (!/buy now at|buy at ₹|buy now|^add to cart$/i.test(t)) continue;
+              const r = el.getBoundingClientRect();
+              if (r.width > 40 && r.height > 18) return true;
+            }
+            return false;
+          },
+          { timeout: 15000 },
+        )
+        .catch(() => {}),
+      page
+        .locator('[class*="selling-price"], [class*="price"]')
+        .first()
+        .waitFor({ state: 'visible', timeout: 15000 }),
     ]).catch(() => {});
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(200);
   }
 
   /** Fail fast when Flipkart shows upcoming sale / no buy button. */
@@ -823,10 +916,23 @@ export class FlipkartCheckoutBot {
     }
 
     const hasBuyBtn = await page
-      .locator('button, [role="button"], a, div')
-      .filter({ hasText: /buy now at|buy at ₹|buy at|buy now|^add to cart$/i })
-      .first()
-      .isVisible({ timeout: 4000 })
+      .evaluate(() => {
+        const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+        const agg = (root: Element) => {
+          const parts = [...root.querySelectorAll('div[dir="auto"]')]
+            .map((d) => norm(d.textContent ?? ''))
+            .filter(Boolean);
+          if (parts.length >= 2) return norm(parts.join(''));
+          return norm((root as HTMLElement).innerText ?? root.textContent ?? '');
+        };
+        for (const el of document.querySelectorAll('div, button, [role="button"], a')) {
+          const t = agg(el);
+          if (!/buy now at|buy at ₹|buy at|buy now|^add to cart$/i.test(t)) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 40 && r.height > 18) return true;
+        }
+        return false;
+      })
       .catch(() => false);
 
     if (!hasBuyBtn) {
@@ -1086,7 +1192,7 @@ export class FlipkartCheckoutBot {
     const tag = reason ? ` (${reason})` : '';
     console.warn(`[checkout-bot] Recovering to product page${tag} — was: ${url.slice(0, 100)}`);
     await page.goto(productUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(300);
     await this.waitForProductPageReady();
   }
 
@@ -2125,6 +2231,34 @@ export class FlipkartCheckoutBot {
   }
 
   /**
+   * Phase 2: product URL → Buy / Add to cart → cart/checkout → address → GST → advance.
+   */
+  async proceedToProductAndSelectDeliveryAddress(
+    ctx: OrderRunContext,
+  ): Promise<{ cartTotal: number; deliveryDate: Date | null }> {
+    const page = this.page!;
+    if (await this.isAwaitingOtp()) {
+      throw new Error('Still on OTP screen — login must finish before product page');
+    }
+
+    console.log(`[checkout-bot] Phase 2 start — product ${ctx.run.productUrl}`);
+    await page.bringToFront().catch(() => {});
+
+    const { cartTotal, deliveryDate } = await this.addToCartAndValidate(ctx);
+    await this.ensureShippingAddress(ctx);
+    await this.ensureGstDetails(ctx);
+    await this.advanceToPaymentOrOffers(ctx);
+
+    await this.callbacks.onStatusChange(OrderRunStatus.InCart, {
+      step: 'checkout_ready',
+      url: page.url(),
+      cartTotal,
+    });
+    console.log(`[checkout-bot] Phase 2 done — on ${page.url()}`);
+    return { cartTotal, deliveryDate };
+  }
+
+  /**
    * Hard-click Flipkart CTA:
    * <div class="cv8zZS">…ADD A NEW ADDRESS</div>
    */
@@ -2508,6 +2642,95 @@ export class FlipkartCheckoutBot {
     await this.recoverToProductPage(run.productUrl, 'after bank offer apply');
   }
 
+  /** Dismiss cart modals that block Place Order (out-of-stock items, add-to-cart popup, etc.). */
+  private async dismissCartBlockers(): Promise<void> {
+    const page = this.page!;
+    await this.dismissAddToCartModal();
+
+    const unavailable = page.getByText(/few items are unavailable|unavailable for checkout/i).first();
+    if (await unavailable.isVisible({ timeout: 800 }).catch(() => false)) {
+      console.log('[checkout-bot] Cart: dismissing unavailable-items modal');
+      const continued =
+        (await page.getByRole('button', { name: /yes,\s*continue/i }).first().click({ timeout: 3000 }).then(() => true).catch(() => false)) ||
+        (await page.getByText(/^yes,\s*continue$/i).first().click({ timeout: 2000 }).then(() => true).catch(() => false)) ||
+        (await this.clickFirst(['text=Yes, Continue', 'text=YES, CONTINUE', 'text=Continue'], 2000));
+      if (continued) {
+        await page.waitForTimeout(500);
+      }
+    }
+
+    await page
+      .evaluate(() => {
+        const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+        const modals = [...document.querySelectorAll('div, section, [role="dialog"]')].filter((el) => {
+          const t = norm(el.textContent ?? '');
+          return /unavailable for checkout|few items are unavailable/i.test(t) && t.length < 800;
+        });
+        for (const modal of modals) {
+          const btn = [...modal.querySelectorAll('button, [role="button"], div, span')].find((el) =>
+            /yes,\s*continue|^continue$/i.test(norm(el.textContent ?? '')),
+          ) as HTMLElement | undefined;
+          btn?.click();
+        }
+      })
+      .catch(() => {});
+    await page.waitForTimeout(250);
+  }
+
+  /** Click yellow Place order on /viewcart (after clearing blockers). */
+  private async clickPlaceOrderOnCart(): Promise<boolean> {
+    const page = this.page!;
+    await this.dismissCartBlockers();
+    await page.evaluate(() => {
+      const btn = [...document.querySelectorAll('button, [role="button"]')].find((el) =>
+        /place order/i.test((el.textContent ?? '').replace(/\s+/g, ' ').trim()),
+      ) as HTMLElement | undefined;
+      btn?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    });
+    await page.waitForTimeout(200);
+
+    const targets: Array<{ label: string; loc: Locator }> = [
+      { label: 'role Place order', loc: page.getByRole('button', { name: /^place order$/i }).first() },
+      { label: 'text Place Order', loc: page.getByText(/^place order$/i).first() },
+      { label: 'text PLACE ORDER', loc: page.getByText(/^place order$/i).first() },
+    ];
+    for (const t of targets) {
+      try {
+        if (!(await t.loc.isVisible({ timeout: 1200 }).catch(() => false))) continue;
+        console.log(`[checkout-bot] Cart: clicking ${t.label}`);
+        await t.loc.scrollIntoViewIfNeeded().catch(() => {});
+        await t.loc.click({ timeout: 5000, force: true });
+        await page.waitForTimeout(600);
+        if (/checkout|buyflow|address|payment|confirm/i.test(page.url())) return true;
+        const body = await page.locator('body').innerText().catch(() => '');
+        if (/deliver here|order summary|payment|gst|business purchase/i.test(body)) return true;
+      } catch {
+        /* next */
+      }
+    }
+
+    return this.clickFirst(
+      ['text=Place Order', 'text=PLACE ORDER', 'text=Continue', 'text=CONTINUE'],
+      4000,
+    );
+  }
+
+  /** Click through order-summary / offers until payment options or max steps. */
+  private async advanceToPaymentOrOffers(ctx: OrderRunContext): Promise<void> {
+    const page = this.page!;
+    const { run } = ctx;
+    await this.callbacks.onStatusChange(OrderRunStatus.InCart, { step: 'advancing_checkout' });
+
+    if (run.applyBankOffers || run.couponCode?.trim()) {
+      await this.applyOffers(ctx).catch((err) => {
+        console.warn('[checkout-bot] Offers step skipped:', err instanceof Error ? err.message : err);
+      });
+    }
+
+    await this.ensureOnPaymentPage(12);
+    console.log(`[checkout-bot] Checkout advanced — url=${page.url()}`);
+  }
+
   /** Close "Hooray! item added to cart" modal so flow can continue. */
   private async dismissAddToCartModal(): Promise<void> {
     const page = this.page!;
@@ -2538,24 +2761,221 @@ export class FlipkartCheckoutBot {
     await page.waitForTimeout(200);
   }
 
+  private async waitForPurchaseNavigation(): Promise<'checkout' | 'cart' | null> {
+    const page = this.page!;
+    await Promise.race([
+      page.waitForURL(/checkout|buyflow|address|payment|confirm/i, { timeout: 10000 }),
+      page.locator("text=/added to cart|hooray|1 item/i").first().waitFor({ state: 'visible', timeout: 10000 }),
+      page.waitForTimeout(3500),
+    ]).catch(() => {});
+
+    if (/checkout|buyflow|address|payment|confirm/i.test(page.url())) {
+      console.log('[checkout-bot] Checkout flow started');
+      return 'checkout';
+    }
+    await this.dismissAddToCartModal();
+    if (/viewcart/i.test(page.url())) return 'cart';
+    const added = await page
+      .locator("text=/added to cart|hooray|1 item/i")
+      .first()
+      .isVisible({ timeout: 1500 })
+      .catch(() => false);
+    if (added) return 'cart';
+    return null;
+  }
+
   /**
-   * Scroll the main buy / buy-at / add-to-cart CTA into view and click it.
-   * Never clicks combo/similar-product sections.
+   * Find Flipkart sticky buy bar CTA — text is split across div[dir="auto"] nodes.
+   * Returns viewport coordinates for a real pointer click.
+   */
+  private async findFlipkartBuyNowTarget(): Promise<{
+    x: number;
+    y: number;
+    label: string;
+  } | null> {
+    const page = this.page!;
+    return page
+      .evaluate(() => {
+        const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+        const aggregateText = (root: Element): string => {
+          const parts = [...root.querySelectorAll('div[dir="auto"]')]
+            .map((d) => norm(d.textContent ?? ''))
+            .filter(Boolean);
+          if (parts.length >= 2) return norm(parts.join(''));
+          return norm((root as HTMLElement).innerText ?? root.textContent ?? '');
+        };
+
+        const isBuyNow = (t: string) => /buy now at/i.test(t) && /₹[\d,]+/.test(t);
+        const isPurchase = (t: string) =>
+          isBuyNow(t) ||
+          /buy at ₹[\d,]+/i.test(t) ||
+          /^buy now$/i.test(t) ||
+          /^add to cart$/i.test(t);
+
+        type Cand = { el: HTMLElement; score: number; label: string };
+        const candidates: Cand[] = [];
+
+        for (const el of [...document.querySelectorAll('div, button, [role="button"], a')] as HTMLElement[]) {
+          if (el.closest('header, nav')) continue;
+          const label = aggregateText(el);
+          if (!isPurchase(label)) continue;
+          if (/similar products|combo|bundle|frequently bought/i.test(label)) continue;
+          if (/buy with emi/i.test(label) && !isBuyNow(label)) continue;
+
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 60 || rect.height < 22) continue;
+
+          let score = isBuyNow(label) ? 130 : /buy at ₹/i.test(label) ? 120 : /buy now/i.test(label) ? 100 : 80;
+
+          if (rect.bottom >= window.innerHeight - 6 && rect.top > window.innerHeight * 0.4) score += 120;
+          if (rect.left > window.innerWidth * 0.42) score += 25;
+
+          let cur: HTMLElement | null = el;
+          for (let i = 0; i < 8 && cur; i++) {
+            const st = window.getComputedStyle(cur);
+            if (st.position === 'fixed' || st.position === 'sticky') score += 40;
+            const bg = st.backgroundColor;
+            const m = bg.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+            if (m) {
+              const r = Number(m[1]);
+              const g = Number(m[2]);
+              const b = Number(m[3]);
+              if (r > 220 && g > 160 && b < 80) score += 50;
+            }
+            cur = cur.parentElement;
+          }
+
+          candidates.push({ el, score, label });
+        }
+
+        candidates.sort((a, b) => b.score - a.score);
+        const best = candidates[0];
+        if (!best) return null;
+
+        const clickEl =
+          (best.el.closest('button, [role="button"], a, [tabindex]') as HTMLElement | null) ?? best.el;
+        clickEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = clickEl.getBoundingClientRect();
+        return {
+          x: r.left + r.width / 2,
+          y: r.top + r.height / 2,
+          label: best.label.slice(0, 60),
+        };
+      })
+      .catch(() => null);
+  }
+
+  /** Real pointer click — Flipkart RN-web ignores plain element.click(). */
+  private async clickFlipkartBuyNowPointer(target: { x: number; y: number; label: string }): Promise<void> {
+    const page = this.page!;
+    await page.mouse.move(target.x, target.y);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page
+      .evaluate(({ x, y }) => {
+        const el = document.elementFromPoint(x, y);
+        if (!(el instanceof HTMLElement)) return;
+        const opts: MouseEventInit = { bubbles: true, cancelable: true, view: window, clientX: x, clientY: y };
+        el.dispatchEvent(new PointerEvent('pointerdown', opts));
+        el.dispatchEvent(new MouseEvent('mousedown', opts));
+        el.dispatchEvent(new PointerEvent('pointerup', opts));
+        el.dispatchEvent(new MouseEvent('mouseup', opts));
+        el.dispatchEvent(new MouseEvent('click', opts));
+      }, { x: target.x, y: target.y })
+      .catch(() => {});
+  }
+
+  /**
+   * Flipkart sticky buy bar splits label across many div[dir="auto"] nodes.
+   * Uses coordinate pointer click for reliable React handler activation.
+   */
+  private async clickFlipkartSplitBuyNowButton(): Promise<'cart' | 'checkout' | null> {
+    const page = this.page!;
+
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(350);
+
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const target = await this.findFlipkartBuyNowTarget();
+      if (!target) break;
+
+      console.log(
+        `[checkout-bot] Buy Now pointer click (attempt ${attempt}): "${target.label}" @ (${Math.round(target.x)}, ${Math.round(target.y)})`,
+      );
+      await this.clickFlipkartBuyNowPointer(target);
+      const result = await this.waitForPurchaseNavigation();
+      if (result) return result;
+
+      await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+      await page.waitForTimeout(400);
+    }
+
+    return null;
+  }
+
+  /**
+   * Product page: scroll to Buy Now / Buy at / Add to cart and click fast.
+   * Skips similar-products / combo sections.
    */
   private async clickAddToCartOrBuyNow(): Promise<'cart' | 'checkout'> {
     const page = this.page!;
-    console.log('[checkout-bot] Scrolling to purchase button (Buy at / Buy Now / Add to cart)…');
+    console.log('[checkout-bot] Product URL — fast Buy Now / Add to cart click…');
 
-    const jsResult = await page.evaluate(() => {
+    const splitResult = await this.clickFlipkartSplitBuyNowButton();
+    if (splitResult) return splitResult;
+
+    // Direct step: "Buy now at ₹…" / "Buy at ₹…" text is unique to the main CTA
+    // (including the sticky bottom bar). Scroll it in and click before heavy JS scan.
+    const directTargets = [
+      page.getByRole('button', { name: /buy now at ₹/i }).first(),
+      page.getByRole('button', { name: /buy at ₹/i }).first(),
+      page.locator("xpath=//*[self::button or @role='button' or self::a][contains(normalize-space(.),'Buy now at ₹')]").first(),
+      page.locator("xpath=//*[self::button or @role='button' or self::a][contains(normalize-space(.),'Buy at ₹')]").first(),
+      page.getByText(/^buy now at ₹/i).first(),
+    ];
+    for (const target of directTargets) {
+      try {
+        if (!(await target.isVisible({ timeout: 1000 }).catch(() => false))) continue;
+        const label = (await target.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+        if (/similar products|combo|bundle/i.test(label)) continue;
+        await target.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+        await page.waitForTimeout(200);
+        console.log(`[checkout-bot] Direct Buy Now click: "${label.slice(0, 40)}"`);
+        await target.click({ timeout: 5000, force: true });
+        let nav = await this.waitForPurchaseNavigation();
+        if (nav) return nav;
+        const box = await target.boundingBox().catch(() => null);
+        if (box) {
+          await this.clickFlipkartBuyNowPointer({
+            x: box.x + box.width / 2,
+            y: box.y + box.height / 2,
+            label,
+          });
+          nav = await this.waitForPurchaseNavigation();
+          if (nav) return nav;
+        }
+      } catch {
+        /* fall through to JS scan */
+      }
+    }
+
+    const jsResult = await page.evaluate(async () => {
       const excluded = [
         'similar', 'combo', 'carousel', 'recommendation', 'bundle', 'frequently', 'sponsored',
-        'footer', 'helpcentre', 'help-center', 'breadcrumb',
+        'helpcentre', 'help-center', 'breadcrumb',
       ];
 
+      const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+      const aggregateText = (root: Element): string => {
+        const parts = [...root.querySelectorAll('div[dir="auto"]')]
+          .map((d) => norm(d.textContent ?? ''))
+          .filter(Boolean);
+        if (parts.length >= 2) return norm(parts.join(''));
+        return norm((root as HTMLElement).innerText ?? root.textContent ?? '');
+      };
+
       const isExcluded = (el: Element): boolean => {
-        if (el.closest('footer, header, nav, [class*="footer" i], [class*="Footer" i], [class*="header" i]')) {
-          return true;
-        }
+        if (el.closest('header, nav')) return true;
         const href = (el as HTMLAnchorElement).href ?? el.querySelector('a')?.getAttribute('href') ?? '';
         if (/helpcentre|\/help\//i.test(href)) return true;
 
@@ -2574,65 +2994,78 @@ export class FlipkartCheckoutBot {
         return false;
       };
 
-      const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
       const isPurchaseBtn = (text: string) => {
         const t = norm(text);
         if (/buy with emi/i.test(t) && !/buy now at/i.test(t)) return false;
-        return /buy now at|buy at|buy now|^add to cart$/i.test(t);
+        return /buy now at|buy at ₹|buy at|buy now|^add to cart$/i.test(t);
       };
       const scoreBtn = (b: HTMLElement, t: string) => {
         let score = 0;
         if (/buy now at/i.test(t)) score = 110;
+        else if (/buy at ₹/i.test(t)) score = 105;
         else if (/buy at/i.test(t)) score = 100;
         else if (/buy now/i.test(t)) score = 90;
         else if (/^add to cart$/i.test(t)) score = 80;
-        if (/buy with emi/i.test(t)) score -= 60;
         const rect = b.getBoundingClientRect();
-        if (rect.top > window.innerHeight * 0.5) score += 25;
+        if (rect.bottom >= window.innerHeight - 6 && rect.top > window.innerHeight * 0.4) score += 80;
+        if (rect.width > 60 && rect.height > 24) score += 10;
         return score;
       };
 
-      const candidates = [...document.querySelectorAll('button, [role="button"], a, div')].filter((el) => {
-        const t = norm((el as HTMLElement).innerText ?? el.textContent ?? '');
-        return t.length >= 4 && t.length <= 90 && isPurchaseBtn(t);
-      }) as HTMLElement[];
-
       const visible = (b: HTMLElement) => {
         const r = b.getBoundingClientRect();
-        return r.width > 8 && r.height > 8 && b.offsetParent !== null;
+        return r.width > 8 && r.height > 8 && b.offsetParent !== null && r.bottom > 0 && r.top < window.innerHeight;
       };
 
-      const sorted = candidates
-        .filter((b) => !isExcluded(b) && visible(b))
-        .sort(
-          (a, b) =>
-            scoreBtn(b, norm(b.innerText ?? '')) - scoreBtn(a, norm(a.innerText ?? '')),
-        );
+      const findBest = () => {
+        const candidates = [...document.querySelectorAll('button, [role="button"], a, div')].filter((el) => {
+          const t = aggregateText(el);
+          return t.length >= 4 && t.length <= 90 && isPurchaseBtn(t);
+        }) as HTMLElement[];
 
-      const btn = sorted[0];
+        return candidates
+          .filter((b) => !isExcluded(b) && visible(b))
+          .sort((a, b) => scoreBtn(b, aggregateText(b)) - scoreBtn(a, aggregateText(a)))[0] ?? null;
+      };
+
+      let btn: HTMLElement | null = null;
+      const scrollStops = [
+        window.scrollY,
+        0,
+        window.innerHeight * 0.35,
+        window.innerHeight * 0.7,
+        window.innerHeight * 1.05,
+        window.innerHeight * 1.4,
+      ];
+      for (const top of scrollStops) {
+        window.scrollTo({ top, behavior: 'instant' });
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        btn = findBest();
+        if (btn) break;
+      }
       if (!btn) return null;
 
-      btn.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
-      btn.click();
-      return norm(btn.innerText ?? '').slice(0, 50);
+      const clickTarget =
+        btn.closest('button, [role="button"], a, [tabindex]') instanceof HTMLElement
+          ? (btn.closest('button, [role="button"], a, [tabindex]') as HTMLElement)
+          : btn;
+      clickTarget.scrollIntoView({ behavior: 'instant', block: 'center', inline: 'nearest' });
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      const r = clickTarget.getBoundingClientRect();
+      return {
+        x: r.left + r.width / 2,
+        y: r.top + r.height / 2,
+        label: aggregateText(clickTarget).slice(0, 50),
+      };
     }).catch(() => null);
 
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(400);
 
-    if (jsResult) {
-      console.log(`[checkout-bot] Purchase click: "${jsResult}"`);
-      await Promise.race([
-        page.waitForURL(/checkout|buyflow|address|payment|confirm/i, { timeout: 10000 }),
-        page.locator("text=/added to cart|hooray|1 item/i").first().waitFor({ state: 'visible', timeout: 10000 }),
-        page.waitForTimeout(5000),
-      ]).catch(() => {});
-
-      if (/checkout|buyflow|address|payment|confirm/i.test(page.url())) {
-        console.log('[checkout-bot] Direct checkout flow started');
-        return 'checkout';
-      }
-      await this.dismissAddToCartModal();
-      if (page.url().includes('flipkart.com')) return 'cart';
+    if (jsResult && typeof jsResult === 'object' && 'x' in jsResult) {
+      console.log(`[checkout-bot] Purchase pointer click: "${jsResult.label}"`);
+      await this.clickFlipkartBuyNowPointer(jsResult);
+      const nav = await this.waitForPurchaseNavigation();
+      if (nav) return nav;
     }
 
     const fallbackSelectors = [
@@ -2645,25 +3078,33 @@ export class FlipkartCheckoutBot {
     for (const selector of fallbackSelectors) {
       try {
         const btn = page.locator(selector).first();
-        if (!(await btn.isVisible({ timeout: 1500 }))) continue;
+        if (!(await btn.isVisible({ timeout: 800 }))) continue;
         const text = (await btn.innerText().catch(() => '')).trim();
-        if (/similar products|combo|bundle|buy with emi/i.test(text) && !/buy now at/i.test(text)) continue;
-        await btn.scrollIntoViewIfNeeded({ timeout: 5000 });
-        await page.waitForTimeout(300);
+        if (/similar products|combo|bundle|buy with emi/i.test(text) && !/buy now at|buy at/i.test(text)) continue;
+        await btn.scrollIntoViewIfNeeded({ timeout: 2000 });
         console.log(`[checkout-bot] Fallback purchase click: "${text.slice(0, 40)}"`);
-        await btn.click({ timeout: 8000 });
-        await page.waitForTimeout(2000);
+        await btn.click({ timeout: 4000, force: true });
+        await page.waitForTimeout(800);
         await this.dismissAddToCartModal();
         if (/checkout|buyflow|address|payment/i.test(page.url())) return 'checkout';
-        if (page.url().includes('flipkart.com')) return 'cart';
+        if (/viewcart/i.test(page.url())) return 'cart';
+        const added = await page
+          .locator("text=/added to cart|hooray|1 item/i")
+          .first()
+          .isVisible({ timeout: 1000 })
+          .catch(() => false);
+        if (added) return 'cart';
       } catch {
         /* next */
       }
     }
 
     console.warn('[checkout-bot] Purchase button not found — trying view cart');
+    if (/\/p\//.test(page.url()) && !page.url().includes('viewcart')) {
+      throw new Error('Buy Now / Add to cart click failed — still on product page after all attempts');
+    }
     await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(1000);
+    await page.waitForTimeout(600);
     const cartBody = await page.locator('body').innerText().catch(() => '');
     if (/empty cart|no items/i.test(cartBody)) {
       throw new Error('Cart is empty — purchase button was not clicked on product page');
@@ -2708,8 +3149,8 @@ export class FlipkartCheckoutBot {
 
     this.setRecoveryUrl(run.productUrl);
     await page.goto(run.productUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForLoadState('networkidle', { timeout: 12000 }).catch(() => {});
-    await this.dismissPopups();
+    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await this.dismissPopups(true);
     await this.dismissBrowserPermissionPrompts();
     await this.waitForProductPageReady();
 
@@ -2728,17 +3169,13 @@ export class FlipkartCheckoutBot {
       await runProductPageDemoRecording(page, { runId: run.id, productUrl: run.productUrl });
     }
 
-    console.log('[checkout-bot] Product page loaded — Buy Now flow (address filled at checkout)');
-    await this.applyProductOptions(run);
-    await this.recoverToProductPage(run.productUrl, 'after product options');
-    await this.setProductQuantity(run.quantity);
-    await this.recoverToProductPage(run.productUrl, 'after quantity');
-    // Skip PDP delivery-location modal — it often mis-clicks footer links → help centre.
-    // Address is filled in ensureShippingAddress() at checkout.
-    if (run.applyBankOffers) {
-      await this.handleProductPageBankOffers(ctx);
-      await this.recoverToProductPage(run.productUrl, 'before buy click');
+    console.log('[checkout-bot] Product page — clicking Buy Now / Add to cart');
+    if (run.quantity > 1) {
+      await this.setProductQuantity(run.quantity);
+      await this.recoverToProductPage(run.productUrl, 'after quantity');
     }
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
+    await page.waitForTimeout(300);
     await this.assertProductBuyable();
 
     let purchasePath = await this.clickAddToCartOrBuyNow();
@@ -2749,13 +3186,10 @@ export class FlipkartCheckoutBot {
       await this.recoverToProductPage(run.productUrl, 'after buy click');
     }
 
-    // Retry once if buy click did not start checkout or add to cart
-    if (purchasePath === 'cart') {
-      const stillOnPdp = /\/p\//.test(page.url()) && !page.url().includes('viewcart');
-      if (stillOnPdp) {
-        console.warn('[checkout-bot] Still on product page — retrying purchase click');
-        purchasePath = await this.clickAddToCartOrBuyNow();
-      }
+    const stillOnPdp = /\/p\//.test(page.url()) && !page.url().includes('viewcart');
+    if (stillOnPdp) {
+      console.warn('[checkout-bot] Still on product page — retrying purchase click');
+      purchasePath = await this.clickAddToCartOrBuyNow();
     }
 
     let cartTotal: number;
@@ -2771,6 +3205,7 @@ export class FlipkartCheckoutBot {
       if (!/viewcart|checkout|buyflow|address|payment/i.test(page.url())) {
         await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 60000 });
       }
+      await this.dismissCartBlockers();
       await this.dismissPopups();
       const cartBody = await page.locator('body').innerText().catch(() => '');
       if (/empty cart|your cart is empty/i.test(cartBody)) {
@@ -2845,6 +3280,7 @@ export class FlipkartCheckoutBot {
         console.warn(
           `[checkout-bot] Cart total not found (attempt ${attempt + 1}/${attempts}) — url=${page.url()}, retrying…`,
         );
+        await this.dismissCartBlockers();
         await this.dismissPopups();
         await this.confirmFlipkartAddressSuggestion();
         if (attempt === attempts - 2 && !/viewcart|checkout/i.test(page.url())) {
@@ -2882,14 +3318,8 @@ export class FlipkartCheckoutBot {
   }
 
   private async setProductQuantity(quantity: number): Promise<void> {
-    if (quantity < 1) return;
+    if (quantity <= 1) return;
     const page = this.page!;
-
-    await page
-      .locator("xpath=//*[contains(.,'Quantity') or contains(@class,'quantity') or contains(@id,'quantity')]")
-      .first()
-      .scrollIntoViewIfNeeded({ timeout: 4000 })
-      .catch(() => {});
 
     const qtySelectors = [
       'select[class*="quantity" i]',
@@ -2899,21 +3329,19 @@ export class FlipkartCheckoutBot {
 
     for (const sel of qtySelectors) {
       try {
-        await page.locator(sel).first().selectOption(String(quantity), { timeout: 3000 });
+        await page.locator(sel).first().selectOption(String(quantity), { timeout: 2000 });
         return;
       } catch {
-        // try next
+        /* try next */
       }
     }
-
-    if (quantity <= 1) return;
 
     const plusBtn = page
       .locator("xpath=//*[contains(.,'Quantity')]/ancestor::div[1]//button[contains(.,'+') or @aria-label='+']")
       .first();
     for (let i = 1; i < quantity; i++) {
-      await plusBtn.click({ timeout: 3000 }).catch(() => {});
-      await this.randomDelay(100, 200);
+      await plusBtn.click({ timeout: 2000 }).catch(() => {});
+      await this.randomDelay(80, 150);
     }
   }
 
@@ -2933,50 +3361,37 @@ export class FlipkartCheckoutBot {
     if (!page.url().includes('viewcart') && !/checkout|buyflow|address|payment/i.test(page.url())) {
       await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 60000 });
     }
+    await this.dismissCartBlockers();
     await this.dismissPopups();
 
     const alreadyOnCheckout = /checkout|buyflow|address|payment|confirm/i.test(page.url());
 
     if (!alreadyOnCheckout) {
-      const placeOrderSelectors = [
-        'text=Place Order',
-        'text=PLACE ORDER',
-        "xpath=//button[contains(translate(., 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 'PLACE ORDER')]",
-        'text=Continue',
-        'text=CONTINUE',
-      ];
-      let clicked = false;
-      for (const sel of placeOrderSelectors) {
-        try {
-          await page.locator(sel).first().click({ timeout: 5000 });
-          clicked = true;
-          break;
-        } catch {
-          // try next
-        }
-      }
-      if (!clicked) {
+      const placed = await this.clickPlaceOrderOnCart();
+      if (!placed) {
         console.warn('[checkout-bot] Place Order not found — may already be on checkout');
       }
-
-      await page.waitForURL(/checkout|confirm|address|payment|buyflow/i, { timeout: 30000 }).catch(() => {});
+      await page.waitForURL(/checkout|confirm|address|payment|buyflow/i, { timeout: 25000 }).catch(() => {});
     } else {
       console.log('[checkout-bot] Already on checkout — filling address');
     }
     await page.waitForLoadState('domcontentloaded').catch(() => {});
-    await this.randomDelay(600, 1000);
+    await this.randomDelay(350, 550);
 
     const onForm = await this.isOnAddressForm();
     const bodyText = await page.locator('body').innerText();
     const hasSavedMatch =
       !onForm &&
       bodyText.includes(run.pinCode) &&
-      (bodyText.includes(run.locality.slice(0, 8)) || bodyText.includes(run.fullAddress.slice(0, 12)));
+      (bodyText.toLowerCase().includes(run.addressFullName.trim().toLowerCase().slice(0, 8)) ||
+        bodyText.includes(run.locality.slice(0, 8)) ||
+        bodyText.includes(run.fullAddress.slice(0, 12)) ||
+        bodyText.includes(run.addressMobile.replace(/\D/g, '').slice(-10)));
 
     let addressHandled = false;
     if (hasSavedMatch) {
       console.log('[checkout-bot] Existing saved address found — selecting');
-      addressHandled = await this.selectSavedAddress(run.pinCode);
+      addressHandled = await this.selectSavedAddress(run);
       if (!addressHandled) {
         console.warn('[checkout-bot] Saved address click failed — will fill new address');
       }
@@ -3022,11 +3437,8 @@ export class FlipkartCheckoutBot {
 
   async ensureGstDetails(ctx: OrderRunContext): Promise<void> {
     const { run } = ctx;
-    if (!run.gstNumber?.trim()) return;
-
     const page = this.page!;
     await this.callbacks.onStatusChange(OrderRunStatus.InCart, { step: 'gst_details' });
-    console.log('[checkout-bot] Filling GST details…');
 
     const gstToggles = [
       'text=Use GSTIN for Business Purchase',
@@ -3037,12 +3449,38 @@ export class FlipkartCheckoutBot {
       'text=I have a GST number',
       'text=Add GST details',
       'text=GST Invoice',
+      'text=Claim input tax credit',
+      'text=Business Purchase',
     ];
+    let expanded = false;
     for (const sel of gstToggles) {
-      await page.locator(sel).first().click({ timeout: 2000 }).catch(() => {});
+      if (await page.locator(sel).first().click({ timeout: 1200 }).then(() => true).catch(() => false)) {
+        expanded = true;
+        console.log(`[checkout-bot] GST section expanded via ${sel}`);
+        break;
+      }
     }
-    await this.randomDelay(200, 350);
+    if (!expanded) {
+      await page
+        .evaluate(() => {
+          const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+          const hit = [...document.querySelectorAll('button, label, div, span, a, [role="button"]')].find((el) =>
+            /gst|gstin|business purchase|input tax credit/i.test(norm(el.textContent ?? '')),
+          ) as HTMLElement | undefined;
+          hit?.scrollIntoView({ block: 'center', behavior: 'instant' });
+          hit?.click();
+        })
+        .catch(() => {});
+    }
+    await this.randomDelay(200, 300);
 
+    if (!run.gstNumber?.trim()) {
+      console.log('[checkout-bot] No GSTIN in order — GST section opened, skipping fill');
+      await this.advanceCheckoutStep('post-gst-skip');
+      return;
+    }
+
+    console.log('[checkout-bot] Filling GST details…');
     const gstin = run.gstNumber.trim().toUpperCase();
     await this.fastFill(
       [
@@ -3412,31 +3850,25 @@ export class FlipkartCheckoutBot {
       await this.login(ctx);
       await this.addAddressFromCheckoutData(ctx);
 
-      // Stop after login + add address on /account/addresses.
+      const { cartTotal, deliveryDate } = await this.proceedToProductAndSelectDeliveryAddress(ctx);
+
       await prisma.orderRun.update({
         where: { id: run.id },
         data: {
-          status: OrderRunStatus.Success,
+          status: OrderRunStatus.InCart,
           flipkartOrderId: null,
+          cartTotal,
+          estimatedDelivery: deliveryDate,
         },
       });
-      await this.callbacks.onStatusChange(OrderRunStatus.Success, {
-        step: 'address_saved_after_login',
-        url: POST_LOGIN_LANDING_URL,
+      await this.callbacks.onStatusChange(OrderRunStatus.InCart, {
+        step: 'delivery_address_selected',
+        cartTotal,
+        url: this.page?.url(),
       });
-      console.log(`[checkout-bot] Stopped after address save at ${POST_LOGIN_LANDING_URL}`);
+      console.log('[checkout-bot] Stopped after product buy + delivery address select');
       return;
 
-      // Double-check — never open product URL before login
-      if (await this.isAwaitingOtp()) {
-        throw new Error('Still on OTP screen — login must finish before product page');
-      }
-
-      console.log(`[checkout-bot] Opening product ${run.productUrl}`);
-      await this.callbacks.onStatusChange(OrderRunStatus.InCart, { step: 'opening_product' });
-
-      await this.addToCartAndValidate(ctx);
-      await this.ensureShippingAddress(ctx);
       await this.ensureGstDetails(ctx);
       await this.applyOffers(ctx);
       await this.processPayment(ctx);

@@ -10,6 +10,11 @@ export const RunTrackingSyncSchema = z.object({
   period: TrackingSyncPeriodSchema.default('30d'),
 });
 
+export const TrackingManualOtpSchema = z.object({
+  sessionId: z.string().min(1),
+  otp: z.string().regex(/^\d{6}$/),
+});
+
 export const ReturnRefundSchema = z.object({
   returnStatus: z.nativeEnum(ReturnStatus).optional(),
   refundStatus: z.nativeEnum(RefundStatus).optional(),

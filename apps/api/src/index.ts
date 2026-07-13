@@ -1,4 +1,9 @@
-import 'dotenv/config';
+import { config } from 'dotenv';
+import path from 'node:path';
+
+// Load monorepo root .env (npm -w runs with cwd at repo root, but tsx watch may not)
+config({ path: path.resolve(__dirname, '../../../.env') });
+config({ path: path.resolve(process.cwd(), '.env') });
 import { createServer } from 'node:http';
 import { Server as SocketServer } from 'socket.io';
 import { createApp } from './app';

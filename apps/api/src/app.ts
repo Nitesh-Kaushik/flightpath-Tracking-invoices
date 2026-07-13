@@ -18,6 +18,7 @@ import { tenantsRouter } from './modules/tenants';
 import { otpPlatformRouter } from './modules/otp-platform';
 import { errorHandler } from './shared/middleware/error-handler';
 import { requireAuth } from './shared/middleware/auth';
+import { isRedisAvailable } from './shared/redis-health';
 import { env } from './config/env';
 
 export function createApp() {
@@ -39,7 +40,10 @@ export function createApp() {
   app.use(express.json({ limit: '10mb' }));
   app.use(pinoHttp());
 
-  app.get('/health', (_req, res) => res.json({ status: 'ok', ts: new Date().toISOString() }));
+  app.get('/health', async (_req, res) => {
+    const redis = await isRedisAvailable();
+    res.json({ status: 'ok', redis, ts: new Date().toISOString() });
+  });
 
   app.use('/api/auth', authRouter);
   app.use('/api/webhook', webhookRouter);

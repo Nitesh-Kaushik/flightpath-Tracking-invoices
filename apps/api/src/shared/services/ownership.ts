@@ -3,7 +3,7 @@ import { prisma } from '@flipkart/database';
 import type { AuthUser } from '../auth/jwt';
 import { isElevated, ownerScope } from './rbac';
 
-type OwnableModel = 'account' | 'card' | 'giftCard' | 'orderRun' | 'trackingEntry' | 'invoiceRecord' | 'inventoryItem';
+type OwnableModel = 'account' | 'card' | 'giftCard' | 'orderRun' | 'trackingEntry' | 'trackingSyncRun' | 'invoiceRecord' | 'inventoryItem';
 
 const finders: Record<OwnableModel, (id: string) => Promise<{ ownerId: string | null } | null>> = {
   account: (id) => prisma.account.findUnique({ where: { id }, select: { ownerId: true } }),
@@ -11,6 +11,7 @@ const finders: Record<OwnableModel, (id: string) => Promise<{ ownerId: string | 
   giftCard: (id) => prisma.giftCard.findUnique({ where: { id }, select: { ownerId: true } }),
   orderRun: (id) => prisma.orderRun.findUnique({ where: { id }, select: { ownerId: true } }),
   trackingEntry: (id) => prisma.trackingEntry.findUnique({ where: { id }, select: { ownerId: true } }),
+  trackingSyncRun: (id) => prisma.trackingSyncRun.findUnique({ where: { id }, select: { ownerId: true } }),
   invoiceRecord: (id) => prisma.invoiceRecord.findUnique({ where: { id }, select: { ownerId: true } }),
   inventoryItem: (id) => prisma.inventoryItem.findUnique({ where: { id }, select: { ownerId: true } }),
 };

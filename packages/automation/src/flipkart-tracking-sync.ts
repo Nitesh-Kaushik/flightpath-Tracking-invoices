@@ -31,6 +31,9 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { Account } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
 import { otpSessionManager } from './otp-session-manager';
+import { isOtpPlatformConfigured } from './otp-platform-client';
+import { isInstamailWebmailConfigured } from './instamail-otp-client';
+import { decryptAccountPassword } from './crypto';
 
 chromium.use(StealthPlugin());
 
@@ -88,6 +91,10 @@ const QUANTITY_REGEX = /Qty\s*[:\-]?\s*(\d+)|Quantity\s*[:\-]?\s*(\d+)/i;
 const AMOUNT_REGEX = /(?:Order Total|Total Amount|Amount Paid|Price)\s*[:\-]?\s*₹\s*([\d,]+(?:\.\d+)?)/i;
 const PAYMENT_MODE_REGEX = /(Cash on Delivery|COD|Prepaid|Credit Card|Debit Card|UPI|Net ?Banking|Wallet)/i;
 const LOGIN_URL_REGEX = /\/login(\/|$|\?)/i;
+/** Flipkart My Orders list — used after login and for scraping. */
+const ORDERS_LIST_URL = 'https://www.flipkart.com/account/orders?link=home_orders';
+const FLIPKART_HOME_URL = 'https://www.flipkart.com';
+const LOGIN_PAGE_URL = 'https://www.flipkart.com/account/login';
 
 const MAX_ORDERS_SAFETY_CAP = 60;
 
@@ -172,6 +179,23 @@ export class FlipkartTrackingSyncBot {
   private async randomDelay(minMs = 100, maxMs = 400): Promise<void> {
     const ms = Math.floor(Math.random() * (maxMs - minMs + 1)) + minMs;
     await this.page?.waitForTimeout(ms);
+  }
+
+  private async fastFill(selectors: string | string[], text: string): Promise<void> {
+    const page = this.page!;
+    const list = Array.isArray(selectors) ? selectors : [selectors];
+    for (const selector of list) {
+      try {
+        const loc = page.locator(selector).first();
+        await loc.waitFor({ state: 'visible', timeout: 8000 });
+        await loc.click({ timeout: 3000 });
+        await loc.fill(text);
+        return;
+      } catch {
+        /* try next */
+      }
+    }
+    throw new Error(`Could not fill field: ${list[0]}`);
   }
 
   /**
@@ -338,10 +362,54 @@ export class FlipkartTrackingSyncBot {
     return false;
   }
 
+  /** True while Flipkart login/OTP screen is still showing. */
   private async isAwaitingOtp(): Promise<boolean> {
     const page = this.page!;
-    const count = await page.locator("xpath=//input[@maxlength='1']").count().catch(() => 0);
-    return count >= 4;
+    const url = page.url();
+
+    const otpDigitInputs = await page.locator("xpath=//input[@maxlength='1']").count();
+    if (otpDigitInputs >= 4) return true;
+
+    const onLoginUrl = url.includes('/login') || url.includes('account/login');
+    if (!onLoginUrl) return false;
+
+    const requestOtpVisible = await page
+      .locator("xpath=//button[normalize-space()='Request OTP']")
+      .first()
+      .isVisible({ timeout: 400 })
+      .catch(() => false);
+    const verifyVisible = await page
+      .locator("xpath=//button[normalize-space()='Verify']")
+      .first()
+      .isVisible({ timeout: 400 })
+      .catch(() => false);
+    const otpTelVisible = await page
+      .locator("input[type='tel'], input[autocomplete='one-time-code']")
+      .first()
+      .isVisible({ timeout: 400 })
+      .catch(() => false);
+
+    return requestOtpVisible || verifyVisible || otpTelVisible;
+  }
+
+  /** Navigate to orders page — definitive login check (same as checkout bot). */
+  private async verifyLoggedInViaAccountPage(): Promise<boolean> {
+    const page = this.page!;
+    const returnUrl = page.url();
+    try {
+      await page.goto(ORDERS_LIST_URL, {
+        waitUntil: 'domcontentloaded',
+        timeout: 20000,
+      });
+      const url = page.url();
+      const loggedIn = url.includes('flipkart.com') && !url.includes('/login') && !url.includes('account/login');
+      if (!loggedIn && returnUrl.includes('flipkart.com')) {
+        await page.goto(returnUrl, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {});
+      }
+      return loggedIn;
+    } catch {
+      return false;
+    }
   }
 
   private async saveSession(accountId: string): Promise<void> {
@@ -375,87 +443,62 @@ export class FlipkartTrackingSyncBot {
     }
   }
 
-  // ─── Authentication ───────────────────────────────────────────────────────
+  // ─── Authentication (aligned with Processing Orders / checkout bot) ───────
 
-  /** Reuse saved session if still valid, else fresh email + OTP login. */
-  private async login(account: Account): Promise<void> {
+  /** Fresh email + Instamail/SMS OTP login — same flow as Processing Orders. */
+  private async login(account: Account, _syncRunId: string): Promise<void> {
     await this.callbacks.onStatusChange('LoggingIn', { step: 'login_start' });
-
-    if (account.storageState) {
-      console.log('[tracking-sync] Trying saved session first…');
-      await this.context?.close().catch(() => {});
-      this.context = await this.browser!.newContext(
-        this.buildContextOptions(account.proxyUrl, account.storageState as BrowserContextOptions['storageState']),
-      );
-      await this.suppressGeolocationPrompt();
-      this.page = await this.context.newPage();
-      await this.page
-        .goto(account.url || 'https://www.flipkart.com', { waitUntil: 'domcontentloaded', timeout: 60000 })
-        .catch(() => {});
-      await this.dismissPopups();
-
-      if (await this.isLoggedIn()) {
-        console.log('[tracking-sync] Saved session valid — skipping OTP');
-        await this.callbacks.onStatusChange('Running', { step: 'login_reused' });
-        return;
-      }
-      console.log('[tracking-sync] Saved session expired — logging in fresh');
-    }
-
     this.checkCancelled();
+
     const page = this.page!;
-    const LOGIN_URL = 'https://www.flipkart.com/account/login';
-    await page.goto(LOGIN_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+
+    await this.context!.clearCookies();
+    console.log(`[tracking-sync] Flipkart login for ${account.email}…`);
+    await page.goto(LOGIN_PAGE_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await this.dismissPopups();
-    await this.recoverFromBlockedPage(LOGIN_URL, 'after opening login page');
+    await this.recoverFromBlockedPage(LOGIN_PAGE_URL, 'after opening login page');
 
-    // Some entry points land on the homepage with a "Login" link instead of the form directly.
-    if (!(await this.isEmailInputVisible())) {
-      await this.clickHeaderLogin();
-      await page.waitForTimeout(1000);
-      await this.dismissPopups();
-      await this.recoverFromBlockedPage(LOGIN_URL, 'after clicking header Login');
-    }
+    const emailSelectors = [
+      "xpath=//input[following-sibling::label[contains(., 'Email') or contains(., 'Mobile')]]",
+      'input[type="text"][class*="r4vIwl"]',
+      'input[type="email"]',
+      'input[name="email"]',
+      'input[autocomplete="email"]',
+      ...this.emailInputSelectors(),
+    ];
 
-    if (await this.isLoggedIn()) {
-      console.log('[tracking-sync] Already logged in after navigating to login page');
-      await this.saveSession(account.id);
-      return;
-    }
+    await this.fastFill(emailSelectors, account.email);
+    await this.randomDelay(50, 100);
 
-    const filled = await this.fillEmailInput(account.email);
-    if (!filled) {
-      const screenshot = await this.takeDebugScreenshot('email-input-not-found');
-      const bodySnippet = (await page.locator('body').innerText().catch(() => '')).slice(0, 250).replace(/\s+/g, ' ');
-      throw new Error(
-        `Could not find email input on Flipkart login page — url=${page.url()} screenshot=${screenshot ?? 'n/a'} bodyStart="${bodySnippet}"`,
-      );
-    }
-
-    await this.randomDelay(150, 350);
     const otpClicked = await this.clickRequestOtp();
     if (!otpClicked) {
       const screenshot = await this.takeDebugScreenshot('request-otp-not-found');
-      throw new Error(`Could not click "Request OTP" button — url=${page.url()} screenshot=${screenshot ?? 'n/a'}`);
+      throw new Error(`Could not click "Request OTP" — url=${page.url()} screenshot=${screenshot ?? 'n/a'}`);
     }
     await page.waitForTimeout(1200);
-    await this.recoverFromBlockedPage(LOGIN_URL, 'after clicking Request OTP');
-    await this.takeDebugScreenshot('otp-requested');
+    await this.recoverFromBlockedPage(LOGIN_PAGE_URL, 'after clicking Request OTP');
 
     const sessionId = await otpSessionManager.createSession(account.email, null);
+    otpSessionManager.startAutoOtpPolls(sessionId, account);
+    const hasAutoOtp =
+      Boolean(account.otpKey) ||
+      isOtpPlatformConfigured() ||
+      (isInstamailWebmailConfigured() && Boolean(decryptAccountPassword(account)));
     await this.callbacks.onNotification(
       'OTP_WAITING',
       'OTP required for tracking sync',
-      `Enter OTP on the Tracking page OR type it in the Chrome window for ${account.email}`,
+      hasAutoOtp
+        ? `Auto OTP (Instamail/SMS) for ${account.email} — or type in Chrome / Tracking page`
+        : `Enter OTP on the Tracking page OR type it in the Chrome window for ${account.email}`,
     );
     await this.callbacks.onStatusChange('LoggingIn', { step: 'awaiting_otp', otpSessionId: sessionId });
 
-    console.log('[tracking-sync] Waiting for OTP — type in Chrome or submit on Tracking page…');
+    console.log('[tracking-sync] Waiting for OTP — Instamail webmail + SMS + manual fallback…');
     const otp = await this.waitForOtpOrBrowserLogin(sessionId);
     if (otp) await this.fillOtpOnPage(otp);
 
     await this.waitUntilLoginConfirmed(account.id);
+    await this.navigateToOrdersList();
     await this.callbacks.onStatusChange('Running', { step: 'login_done' });
   }
 
@@ -478,12 +521,16 @@ export class FlipkartTrackingSyncBot {
         reject(err);
       };
       const onOtp = (otp: string) => {
-        console.log('[tracking-sync] OTP received from Tracking page');
+        console.log('[tracking-sync] OTP received — filling automatically');
         finish(otp);
       };
 
       const timer = setTimeout(() => {
-        fail(new Error(`OTP timeout — submit OTP or type in Chrome within ${timeoutMs / 1000}s`));
+        fail(
+          new Error(
+            `OTP timeout — submit OTP on Tracking page or type in Chrome within ${timeoutMs / 1000}s`,
+          ),
+        );
       }, timeoutMs);
 
       const pollLogin = setInterval(async () => {
@@ -493,8 +540,8 @@ export class FlipkartTrackingSyncBot {
             return;
           }
           if (await this.isAwaitingOtp()) return;
-          if (await this.isLoggedIn()) {
-            console.log('[tracking-sync] Manual OTP login verified');
+          if (await this.verifyLoggedInViaAccountPage()) {
+            console.log('[tracking-sync] Manual OTP login verified via account page');
             finish(null);
           }
         } catch {
@@ -506,6 +553,7 @@ export class FlipkartTrackingSyncBot {
         clearTimeout(timer);
         clearInterval(pollLogin);
         otpSessionManager.off(`otp:${sessionId}`, onOtp);
+        otpSessionManager.stopAllPolls(sessionId);
       };
 
       otpSessionManager.once(`otp:${sessionId}`, onOtp);
@@ -516,6 +564,7 @@ export class FlipkartTrackingSyncBot {
   private async fillOtpOnPage(otp: string): Promise<void> {
     const page = this.page!;
     await page.bringToFront();
+
     const otpInputs = page.locator("xpath=//input[@maxlength='1']");
     const count = await otpInputs.count();
     if (count >= 6) {
@@ -523,56 +572,56 @@ export class FlipkartTrackingSyncBot {
         await otpInputs.nth(i).fill(otp[i]);
       }
     } else {
-      await page.fill("input[type='tel'], input[autocomplete='one-time-code']", otp).catch(() => {});
+      await this.fastFill(
+        [
+          "input[type='tel']",
+          "input[autocomplete='one-time-code']",
+          "input[name*='otp' i]",
+          "input[placeholder*='OTP' i]",
+        ],
+        otp,
+      ).catch(() => page.fill("input[type='tel'], input[autocomplete='one-time-code']", otp));
     }
-    await page
-      .click("xpath=//button[normalize-space()='Verify']")
-      .catch(() => page.click('text=Verify').catch(() => {}));
-    await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
-    await this.recoverFromBlockedPage('https://www.flipkart.com/account/orders', 'after entering OTP');
+
+    const verifySelectors = [
+      "xpath=//button[normalize-space()='Verify']",
+      'button:has-text("Verify")',
+      'text=Verify',
+      'text=Submit',
+      "xpath=//button[normalize-space()='Login']",
+    ];
+    for (const sel of verifySelectors) {
+      try {
+        await page.locator(sel).first().click({ timeout: 3000 });
+        break;
+      } catch {
+        /* try next */
+      }
+    }
+
+    await page.waitForLoadState('domcontentloaded', { timeout: 20000 }).catch(() => {});
   }
 
   private async waitUntilLoginConfirmed(accountId: string): Promise<void> {
     const page = this.page!;
     const timeoutMs = Number(process.env.OTP_TIMEOUT_MS ?? 300_000);
     const start = Date.now();
-    let attempt = 0;
+
+    console.log('[tracking-sync] OTP gate — waiting for login confirmation…');
     await page.bringToFront();
 
     while (Date.now() - start < timeoutMs) {
       this.checkCancelled();
-
-      if (await this.recoverFromBlockedPage('https://www.flipkart.com/account/orders', 'while confirming login')) {
-        continue;
-      }
 
       if (await this.isAwaitingOtp()) {
         await page.waitForTimeout(1000);
         continue;
       }
 
-      if (await this.isLoggedIn()) {
+      if (await this.verifyLoggedInViaAccountPage()) {
         await this.saveSession(accountId);
-        console.log('[tracking-sync] Login confirmed');
+        console.log('[tracking-sync] Login confirmed — orders page reachable');
         return;
-      }
-
-      // OTP boxes are gone but the relaxed check above wasn't sure — click
-      // into Orders like a person would. If it lands on /account/orders,
-      // login is confirmed AND we're already where we need to be.
-      attempt++;
-      if (attempt % 2 === 0) {
-        console.log('[tracking-sync] Verifying login by clicking into Orders…');
-        if (await this.clickIntoOrdersSection()) {
-          await this.saveSession(accountId);
-          console.log('[tracking-sync] Login confirmed — Orders section opened');
-          return;
-        }
-        if (!LOGIN_URL_REGEX.test(page.url()) && !(await this.isAwaitingOtp())) {
-          await this.saveSession(accountId);
-          console.log('[tracking-sync] Login confirmed (not on login page anymore)');
-          return;
-        }
       }
 
       await page.waitForTimeout(1200);
@@ -580,7 +629,7 @@ export class FlipkartTrackingSyncBot {
 
     const screenshot = await this.takeDebugScreenshot('login-not-confirmed');
     throw new Error(
-      `Login not confirmed within ${Math.round(timeoutMs / 1000)}s — enter OTP in Chrome, then verify. url=${page.url()} screenshot=${screenshot ?? 'n/a'}`,
+      `Login not confirmed — enter OTP in Chrome or Tracking page. url=${page.url()} screenshot=${screenshot ?? 'n/a'}`,
     );
   }
 
@@ -627,17 +676,30 @@ export class FlipkartTrackingSyncBot {
     return /\/account\/orders/i.test(page.url());
   }
 
-  private async goToOrdersList(): Promise<void> {
+  /** Open My Orders list at the canonical URL after login. */
+  private async navigateToOrdersList(): Promise<void> {
     const page = this.page!;
-    const ORDERS_URL = 'https://www.flipkart.com/account/orders';
-
-    const clickedIn = await this.clickIntoOrdersSection();
-    if (!clickedIn) {
-      await page.goto(ORDERS_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    }
+    this.checkCancelled();
+    console.log(`[tracking-sync] Navigating to orders: ${ORDERS_LIST_URL}`);
+    await page.goto(ORDERS_LIST_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
     await this.dismissPopups();
-    await this.recoverFromBlockedPage(ORDERS_URL, 'after opening Orders list');
+    await this.recoverFromBlockedPage(ORDERS_LIST_URL, 'after opening orders list');
+
+    if (LOGIN_URL_REGEX.test(page.url()) || (await this.isAwaitingOtp())) {
+      throw new Error('Not logged in — orders page redirected to login. Enter OTP in Chrome and retry.');
+    }
+  }
+
+  private async goToOrdersList(): Promise<void> {
+    const page = this.page!;
+    if (!/\/account\/orders/i.test(page.url())) {
+      await this.navigateToOrdersList();
+      return;
+    }
+    await page.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
+    await this.dismissPopups();
+    await this.recoverFromBlockedPage(ORDERS_LIST_URL, 'while on orders list');
   }
 
   /** Collect distinct order row link texts, top to bottom, as shown in the list. */
@@ -842,9 +904,10 @@ export class FlipkartTrackingSyncBot {
 
       await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(1200);
+      this.checkCancelled();
       await this.dismissPopups();
 
-      if (await this.recoverFromBlockedPage('https://www.flipkart.com/account/orders', `opening order "${row.text.slice(0, 30)}"`)) {
+      if (await this.recoverFromBlockedPage(ORDERS_LIST_URL, `opening order "${row.text.slice(0, 30)}"`)) {
         console.warn(`[tracking-sync] Order row "${row.text.slice(0, 40)}" led to Help Centre — skipping`);
         await this.callbacks.onProgress({
           ordersScraped: scraped,
@@ -914,9 +977,9 @@ export class FlipkartTrackingSyncBot {
   }
 
   /** Full workflow: login → Orders list → walk orders → save TrackingEntry rows. */
-  async run(account: Account, period: TrackingSyncPeriod): Promise<{ scraped: number }> {
+  async run(account: Account, period: TrackingSyncPeriod, syncRunId?: string): Promise<{ scraped: number }> {
     try {
-      await this.login(account);
+      await this.login(account, syncRunId ?? 'inline');
       await this.callbacks.onStatusChange('Running', { step: 'orders_list' });
 
       const cutoff = this.computeCutoff(period);

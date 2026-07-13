@@ -1,6 +1,6 @@
 import type { Response } from 'express';
 import { ZodError } from 'zod';
-import { OtpSessionStatus, prisma } from '@flipkart/database';
+import { OtpSessionStatus, OrderRunStatus, prisma } from '@flipkart/database';
 import { otpSessionManager, bankOfferSessionManager } from '@flipkart/automation';
 import type { AuthUser } from '../../shared/auth/jwt';
 import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
@@ -10,6 +10,7 @@ import {
   parseCsvOrderRow,
   queueOrderRun,
 } from '../../lib/order-run-create';
+import { isRedisAvailable } from '../../shared/redis-health';
 import {
   CreateOrderRunSchema,
   ImportOrderRunsSchema,
@@ -24,7 +25,26 @@ function formatZodError(err: ZodError): string {
 }
 
 export async function listOrderRuns(user: AuthUser) {
-  return orderRunsRepo.findOrderRuns(ownerScope(user));
+  const scope = ownerScope(user);
+  const redisOk = await isRedisAvailable();
+  const stuckCutoff = new Date(Date.now() - (redisOk ? 3 * 60 * 1000 : 30 * 1000));
+
+  await prisma.orderRun
+    .updateMany({
+      where: {
+        ...scope,
+        status: OrderRunStatus.Queued,
+        updatedAt: { lt: stuckCutoff },
+      },
+      data: {
+        status: OrderRunStatus.Pending,
+        errorMessage: redisOk
+          ? 'Worker did not start — click Run again'
+          : 'Queue offline — click Run again (bot starts directly)',
+      },
+    })
+    .catch(() => {});
+  return orderRunsRepo.findOrderRuns(scope);
 }
 
 export async function createOrderRun(user: AuthUser, body: unknown) {

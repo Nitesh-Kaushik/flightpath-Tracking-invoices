@@ -11,6 +11,12 @@
 export { FlipkartCheckoutBot } from './flipkart-checkout-bot';
 export type { BotCallbacks, OrderRunContext } from './flipkart-checkout-bot';
 export { otpSessionManager, extractOtpFromSms, FLIPKART_OTP_REGEX } from './otp-session-manager';
+export { isOtpPlatformConfigured } from './otp-platform-client';
+export {
+  isInstamailWebmailConfigured,
+  instamailWebmailLoginUrl,
+  extractOtpFromEmailText,
+} from './instamail-otp-client';
 export {
   bankOfferSessionManager,
   type BankOfferOption,

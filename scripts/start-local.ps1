@@ -17,11 +17,39 @@ if ($legacyRedis -and $legacyRedis.Status -eq "Running") {
 }
 $memurai = Get-Service Memurai -ErrorAction SilentlyContinue
 if ($memurai -and $memurai.Status -ne "Running") {
-  Start-Service Memurai
+  try {
+    Start-Service Memurai -ErrorAction Stop
+  } catch {
+    Write-Host "Memurai could not start (needs Admin PowerShell) - continuing without Redis queue." -ForegroundColor Yellow
+  }
 }
 
 function Test-Port($port) {
   (Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue).Count -gt 0
+}
+
+Write-Host "==> Starting PostgreSQL on :5432..." -ForegroundColor Cyan
+if (-not (Test-Port 5432)) {
+  $pgService = Get-Service postgresql-x64-17 -ErrorAction SilentlyContinue
+  if ($pgService -and $pgService.Status -ne "Running") {
+    try {
+      Start-Service postgresql-x64-17 -ErrorAction Stop
+      Write-Host "PostgreSQL service started." -ForegroundColor Green
+    } catch {
+      Write-Host "PostgreSQL service needs Admin - trying pg_ctl..." -ForegroundColor Yellow
+      $pgCtl = "C:\Program Files\PostgreSQL\17\bin\pg_ctl.exe"
+      $pgData = "C:\Program Files\PostgreSQL\17\data"
+      if (Test-Path $pgCtl) {
+        & $pgCtl start -D $pgData -w -t 30 | Out-Null
+      }
+    }
+  }
+  Start-Sleep -Seconds 2
+  if (-not (Test-Port 5432)) {
+    Write-Host "PostgreSQL is not running - login/API will fail until DB is up." -ForegroundColor Red
+  }
+} else {
+  Write-Host "PostgreSQL already running on :5432" -ForegroundColor Green
 }
 
 if (-not (Test-Port 4000)) {

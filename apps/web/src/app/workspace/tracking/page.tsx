@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { io } from 'socket.io-client';
 import { apiFetch, downloadExport } from '@/lib/api';
+import { getSocketUrl } from '@/lib/api-base';
 
 const RETURN_STATUSES = ['None', 'ReturnRequested', 'InTransit', 'Returned', 'Rejected'] as const;
 const REFUND_STATUSES = ['None', 'Pending', 'Processed', 'Failed'] as const;
@@ -59,19 +61,46 @@ const SYNC_STATUS_BADGE: Record<string, string> = {
   Cancelled: 'bg-gray-700',
 };
 
-const ACTIVE_SYNC_STATUSES = ['Queued', 'LoggingIn', 'Running'];
+const SYNC_STATUS_HINT: Record<string, string> = {
+  Queued: 'Waiting to start…',
+  LoggingIn: 'Login / OTP — Instamail auto-fetch or paste OTP below',
+  Running: 'Scraping orders…',
+  Success: 'Sync complete',
+  Failed: 'Check error — click Run to retry',
+  Cancelled: 'Stopped',
+};
 
-function SyncOtpRow({ otpSessionId, accountEmail, onSubmitted }: { otpSessionId: string; accountEmail?: string; onSubmitted: () => void }) {
+interface PendingOtpSession {
+  id: string;
+  accountEmail: string;
+  expiresAt: string;
+}
+
+function TrackingOtpRow({ syncRunId, onSubmitted }: { syncRunId: string; onSubmitted: () => void }) {
+  const [session, setSession] = useState<PendingOtpSession | null>(null);
   const [otp, setOtp] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const poll = () => {
+      apiFetch<{ session: PendingOtpSession | null }>(`/api/tracking/sync/${syncRunId}/otp/pending`)
+        .then((d) => setSession(d.session))
+        .catch(() => setSession(null));
+    };
+    poll();
+    const interval = setInterval(poll, 1000);
+    return () => clearInterval(interval);
+  }, [syncRunId]);
+
+  if (!session) return null;
 
   async function submit() {
     if (otp.length !== 6) return;
     setSubmitting(true);
     try {
-      await apiFetch(`/api/otp-sessions/${otpSessionId}/manual`, {
+      await apiFetch(`/api/tracking/sync/${syncRunId}/otp/manual`, {
         method: 'POST',
-        body: JSON.stringify({ otp }),
+        body: JSON.stringify({ sessionId: session!.id, otp }),
       });
       setOtp('');
       onSubmitted();
@@ -85,7 +114,7 @@ function SyncOtpRow({ otpSessionId, accountEmail, onSubmitted }: { otpSessionId:
   return (
     <div className="mt-2 rounded-lg border border-amber-500/60 bg-amber-500/10 p-2 space-y-1">
       <p className="text-xs text-amber-300 font-medium">
-        OTP for {accountEmail ?? 'account'} — paste here OR type in the Chrome window
+        OTP for {session.accountEmail} — Instamail auto-fill running, or paste here / type in Chrome
       </p>
       <div className="flex items-center gap-2">
         <input
@@ -108,6 +137,9 @@ function SyncOtpRow({ otpSessionId, accountEmail, onSubmitted }: { otpSessionId:
   );
 }
 
+const ACTIVE_SYNC_STATUSES = ['LoggingIn', 'Running'] as const;
+const STOPPABLE_SYNC_STATUSES = ['Queued', 'LoggingIn', 'Running'] as const;
+
 function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
   const [accounts, setAccounts] = useState<AccountOption[]>([]);
   const [accountId, setAccountId] = useState('');
@@ -115,22 +147,53 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
   const [runs, setRuns] = useState<TrackingSyncRun[]>([]);
   const [starting, setStarting] = useState(false);
   const [stoppingAll, setStoppingAll] = useState(false);
-  const [stoppingId, setStoppingId] = useState<string | null>(null);
+  const [stoppingIds, setStoppingIds] = useState<Set<string>>(new Set());
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [redisOk, setRedisOk] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    fetch(`${getSocketUrl()}/health`)
+      .then((r) => r.json())
+      .then((h: { redis?: boolean }) => setRedisOk(h.redis ?? null))
+      .catch(() => setRedisOk(null));
+  }, []);
 
   useEffect(() => {
     apiFetch<AccountOption[]>('/api/accounts').then(setAccounts).catch(() => {});
   }, []);
 
-  function loadRuns() {
-    apiFetch<TrackingSyncRun[]>('/api/tracking/sync').then(setRuns).catch(() => {});
-  }
+  const loadRuns = useCallback(async () => {
+    try {
+      const data = await apiFetch<TrackingSyncRun[]>('/api/tracking/sync');
+      setRuns(data);
+    } catch {
+      /* keep last known state */
+    }
+  }, []);
+
+  const refreshAll = useCallback(async () => {
+    setRefreshing(true);
+    setError(null);
+    await Promise.all([loadRuns(), Promise.resolve(onSynced())]);
+    setRefreshing(false);
+  }, [loadRuns, onSynced]);
 
   useEffect(() => {
-    loadRuns();
-    const interval = setInterval(loadRuns, 2000);
+    void loadRuns();
+    const interval = setInterval(loadRuns, 3000);
     return () => clearInterval(interval);
-  }, []);
+  }, [loadRuns]);
+
+  useEffect(() => {
+    const socket = io(getSocketUrl());
+    socket.on('tracking-sync:status', () => {
+      void loadRuns();
+    });
+    return () => {
+      socket.disconnect();
+    };
+  }, [loadRuns]);
 
   const hasActiveRun = runs.some((r) => ACTIVE_SYNC_STATUSES.includes(r.status));
 
@@ -146,7 +209,7 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
         method: 'POST',
         body: JSON.stringify({ accountId, period }),
       });
-      loadRuns();
+      await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to start sync');
     } finally {
@@ -155,26 +218,50 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
   }
 
   async function stopRun(id: string) {
-    setStoppingId(id);
+    setError(null);
+    setStoppingIds((prev) => new Set(prev).add(id));
+    setRuns((prev) =>
+      prev.map((r) =>
+        r.id === id ? { ...r, status: 'Cancelled' as const, errorMessage: 'Stopped by user', message: 'Stopping…' } : r,
+      ),
+    );
     try {
-      await apiFetch(`/api/tracking/sync/${id}/cancel`, { method: 'POST' });
-      loadRuns();
+      const updated = await apiFetch<TrackingSyncRun>(`/api/tracking/sync/${id}/cancel`, { method: 'POST' });
+      if (updated && typeof updated === 'object' && 'id' in updated) {
+        setRuns((prev) => prev.map((r) => (r.id === id ? { ...r, ...updated, status: 'Cancelled' } : r)));
+      }
+      await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to stop run');
+      await loadRuns();
     } finally {
-      setStoppingId(null);
+      setStoppingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     }
   }
 
   async function stopAll() {
+    setError(null);
     setStoppingAll(true);
+    setRuns((prev) =>
+      prev.map((r) =>
+        STOPPABLE_SYNC_STATUSES.includes(r.status as typeof STOPPABLE_SYNC_STATUSES[number])
+          ? { ...r, status: 'Cancelled' as const, errorMessage: 'Stopped by user', message: 'Stopping…' }
+          : r,
+      ),
+    );
     try {
       await apiFetch('/api/tracking/sync/cancel-all', { method: 'POST' });
-      loadRuns();
+      await loadRuns();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to stop all runs');
+      await loadRuns();
     } finally {
       setStoppingAll(false);
+      setStoppingIds(new Set());
     }
   }
 
@@ -184,26 +271,26 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
         <div>
           <h3 className="text-sm font-semibold">Sync Orders from Flipkart</h3>
           <p className="text-xs text-gray-500 mt-0.5">
-            Logs into the account (enter OTP below or type in the opened Chrome window), then walks Orders → See All
-            Updates from the top, saving order ID, product, and courier tracking (e.g. &quot;Ekart Logistics -
-            FMPP4117670199&quot;) until it reaches orders older than the selected period.
+            Select account and period, then Run — opens Flipkart in Chrome, fills email, fetches OTP from Instamail
+            automatically (same as Processing Orders), then scrapes order tracking.
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={loadRuns}
-            className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-white/5"
-            title="Refresh sync status"
+            onClick={() => void refreshAll()}
+            disabled={refreshing}
+            className="text-xs px-3 py-1.5 rounded-lg border border-[var(--border)] hover:bg-white/5 disabled:opacity-60"
+            title="Refresh sync status and table"
           >
-            Refresh
+            {refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
           <button
             type="button"
-            disabled={!hasActiveRun || stoppingAll}
-            onClick={stopAll}
+            disabled={stoppingAll || (!hasActiveRun && !runs.some((r) => STOPPABLE_SYNC_STATUSES.includes(r.status as typeof STOPPABLE_SYNC_STATUSES[number])))}
+            onClick={() => void stopAll()}
             className="text-xs px-3 py-1.5 rounded-lg border border-red-700 text-red-400 hover:bg-red-950 disabled:opacity-40"
-            title="Stop every running / stuck sync"
+            title="Stop every running / queued sync and close Chrome"
           >
             {stoppingAll ? 'Stopping…' : 'Stop All'}
           </button>
@@ -211,6 +298,11 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
       </div>
 
       {error && <p className="text-xs text-red-400">{error}</p>}
+      {redisOk === false && (
+        <p className="text-xs text-amber-400">
+          Redis queue is off — sync runs directly in the API (Chrome should still open). Start Memurai service for queue mode.
+        </p>
+      )}
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="space-y-1">
@@ -242,10 +334,10 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
 
         <button
           type="button"
-          disabled={starting || hasActiveRun || !accountId}
-          onClick={startSync}
+          disabled={starting || hasActiveRun || stoppingAll || !accountId}
+          onClick={() => void startSync()}
           className="px-4 py-2 text-sm rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50"
-          title={hasActiveRun ? 'Wait for the current sync to finish' : undefined}
+          title={hasActiveRun ? 'Wait for the current sync to finish (or Stop it first)' : undefined}
         >
           {starting ? 'Starting…' : 'Run'}
         </button>
@@ -261,15 +353,18 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
                   <span className={`px-2 py-0.5 rounded text-xs ${SYNC_STATUS_BADGE[r.status] ?? 'bg-gray-600'}`}>
                     {r.status}
                   </span>
-                  {ACTIVE_SYNC_STATUSES.includes(r.status) && (
+                  {STOPPABLE_SYNC_STATUSES.includes(r.status) && (
                     <button
                       type="button"
-                      disabled={stoppingId === r.id}
-                      onClick={() => stopRun(r.id)}
+                      disabled={stoppingIds.has(r.id) || stoppingAll}
+                      onClick={() => void stopRun(r.id)}
                       className="text-xs px-2 py-0.5 rounded border border-red-700 text-red-400 hover:bg-red-950 disabled:opacity-40"
                     >
-                      {stoppingId === r.id ? '…' : 'Stop'}
+                      {stoppingIds.has(r.id) ? 'Stopping…' : 'Stop'}
                     </button>
+                  )}
+                  {r.status === 'Cancelled' && (
+                    <span className="text-xs px-2 py-0.5 rounded bg-gray-700 text-gray-300">Cancelled</span>
                   )}
                 </div>
               </div>
@@ -278,13 +373,13 @@ function TrackingSyncPanel({ onSynced }: { onSynced: () => void }) {
                   ? `Done — ${r.ordersScraped} order(s) synced`
                   : r.status === 'Cancelled'
                     ? 'Stopped by user'
-                    : r.errorMessage ?? r.message ?? 'Working…'}
+                    : SYNC_STATUS_HINT[r.status] ?? r.errorMessage ?? r.message ?? 'Working…'}
               </p>
               {r.ordersScraped > 0 && r.status !== 'Success' && (
                 <p className="text-[11px] text-gray-500">{r.ordersScraped} order(s) scraped so far</p>
               )}
-              {r.status === 'LoggingIn' && r.otpSessionId && (
-                <SyncOtpRow otpSessionId={r.otpSessionId} accountEmail={r.account?.email} onSubmitted={loadRuns} />
+              {r.status === 'LoggingIn' && (
+                <TrackingOtpRow syncRunId={r.id} onSubmitted={() => void loadRuns()} />
               )}
               {r.status === 'Success' && (
                 <button

@@ -3,10 +3,14 @@ import type { AuthUser } from '../../shared/auth/jwt';
 import { sendExcel } from '../../shared/utils/export';
 import { assignOwnerId, ownerScope } from '../../shared/services/rbac';
 import { assertOwnsRecord } from '../../shared/services/ownership';
-import { prisma } from '@flipkart/database';
-import { enqueueTrackingSync, trackingQueue } from '../../jobs/queues/tracking-queue';
+import { prisma, OtpSessionStatus } from '@flipkart/database';
+import { otpSessionManager } from '@flipkart/automation';
+import { enqueueTrackingSync, removeTrackingSyncJob, removeTrackingSyncJobs } from '../../jobs/queues/tracking-queue';
 import * as trackingSyncControl from '../../jobs/tracking-sync-control';
-import { FastTrackSchema, ReturnRefundSchema, RunTrackingSyncSchema } from './tracking.validators';
+import { runTrackingSyncInline } from '../../jobs/tracking-sync-processor';
+import { isRedisAvailable } from '../../shared/redis-health';
+import { broadcastTrackingSync } from '../../socket';
+import { FastTrackSchema, ReturnRefundSchema, RunTrackingSyncSchema, TrackingManualOtpSchema } from './tracking.validators';
 import * as trackingRepo from './tracking.repository';
 
 const accountSelect = { account: { select: { email: true } } };
@@ -80,8 +84,25 @@ export async function updateReturnRefund(user: AuthUser, id: string, body: unkno
 /**
  * Tracking tab "Run" button — logs into one Flipkart account and walks
  * Orders → See All Updates, saving each order's tracking info as it scrapes.
- * See packages/automation/src/flipkart-tracking-sync.ts for the workflow.
  */
+async function cancelStaleActiveRuns(accountId: string, scope: object): Promise<void> {
+  const stale = await prisma.trackingSyncRun.findMany({
+    where: { accountId, ...scope, status: { in: ['Queued', 'LoggingIn', 'Running'] } },
+  });
+  if (stale.length === 0) return;
+
+  console.log(`[tracking-sync] Cancelling ${stale.length} stale active run(s) for account ${accountId}`);
+  const redisOk = await isRedisAvailable();
+  for (const run of stale) {
+    await trackingRepo.markTrackingSyncRunCancelled(run.id).catch(() => {});
+    broadcastTrackingSync(run.id, 'Cancelled', { message: 'Replaced by new sync run' });
+    await trackingSyncControl.requestCancel(run.id);
+    if (redisOk) {
+      await removeTrackingSyncJob(run.id);
+    }
+  }
+}
+
 export async function runTrackingSync(user: AuthUser, body: unknown) {
   const { accountId, period } = RunTrackingSyncSchema.parse(body);
   const scope = ownerScope(user);
@@ -91,19 +112,50 @@ export async function runTrackingSync(user: AuthUser, body: unknown) {
     return { status: 404 as const, body: { error: 'Account not found' } };
   }
 
+  await cancelStaleActiveRuns(accountId, scope);
+
   const run = await trackingRepo.createTrackingSyncRun({
     ownerId: assignOwnerId(user),
     accountId,
     period,
   });
 
-  await enqueueTrackingSync(run.id, accountId, period);
+  try {
+    const redisOk = await isRedisAvailable();
+    if (redisOk) {
+      try {
+        await enqueueTrackingSync(run.id, accountId, period);
+      } catch (err) {
+        console.warn('[tracking-sync] Queue enqueue failed — running inline:', err);
+        runTrackingSyncInline(run.id, accountId, period);
+      }
+    } else {
+      console.warn('[tracking-sync] Redis unavailable — running sync inline (Chrome will open directly)');
+      runTrackingSyncInline(run.id, accountId, period);
+    }
+  } catch (err) {
+    await trackingRepo.markTrackingSyncRunCancelled(run.id).catch(() => {});
+    const message = err instanceof Error ? err.message : 'Failed to start sync';
+    throw new Error(message);
+  }
 
   return { status: 201 as const, body: run };
 }
 
 export async function listTrackingSyncRuns(user: AuthUser) {
-  return trackingRepo.findTrackingSyncRuns(ownerScope(user));
+  const scope = ownerScope(user);
+  // Auto-cancel Queued runs stuck >3 min (Redis was off / queue never picked them up)
+  await prisma.trackingSyncRun
+    .updateMany({
+      where: {
+        ...scope,
+        status: 'Queued',
+        createdAt: { lt: new Date(Date.now() - 3 * 60 * 1000) },
+      },
+      data: { status: 'Cancelled', errorMessage: 'Timed out in queue — click Run again' },
+    })
+    .catch(() => {});
+  return trackingRepo.findTrackingSyncRuns(scope);
 }
 
 /**
@@ -122,13 +174,12 @@ export async function cancelTrackingSync(user: AuthUser, id: string) {
     return { status: 200 as const, body: { alreadyStopped: true } };
   }
 
-  trackingSyncControl.requestCancel(id);
-  await trackingQueue.getJob(`tracking-${id}`).then((job) => {
-    if (job) return job.remove().catch(() => {});
-    return undefined;
-  });
-
   const updated = await trackingRepo.markTrackingSyncRunCancelled(id);
+  broadcastTrackingSync(id, 'Cancelled', { message: 'Cancelled by user' });
+  await trackingSyncControl.requestCancel(id);
+  if (await isRedisAvailable()) {
+    await removeTrackingSyncJob(id);
+  }
   return { status: 200 as const, body: updated };
 }
 
@@ -137,11 +188,65 @@ export async function cancelAllTrackingSync(user: AuthUser) {
   const scope = ownerScope(user);
   const active = await trackingRepo.findActiveTrackingSyncRuns(scope);
 
+  const ids = active.map((r) => r.id);
+
   for (const run of active) {
-    trackingSyncControl.requestCancel(run.id);
-    await trackingQueue.getJob(`tracking-${run.id}`).then((job) => (job ? job.remove().catch(() => {}) : undefined));
     await trackingRepo.markTrackingSyncRunCancelled(run.id).catch(() => {});
+    broadcastTrackingSync(run.id, 'Cancelled', { message: 'Cancelled by user' });
+  }
+
+  await trackingSyncControl.requestCancelAll(ids);
+  if (await isRedisAvailable()) {
+    await removeTrackingSyncJobs(ids);
   }
 
   return { status: 200 as const, body: { stopped: active.length } };
+}
+
+export async function getPendingOtp(user: AuthUser, id: string, res: Response) {
+  if (!(await assertOwnsRecord(user, 'trackingSyncRun', id, res))) return null;
+
+  const run = await prisma.trackingSyncRun.findUnique({
+    where: { id },
+    include: { account: { select: { email: true } } },
+  });
+  if (!run) {
+    res.status(404).json({ error: 'Sync run not found' });
+    return null;
+  }
+
+  const baseWhere = {
+    status: OtpSessionStatus.Pending,
+    expiresAt: { gt: new Date() },
+  };
+
+  let session =
+    run.otpSessionId != null
+      ? await prisma.otpSession.findFirst({
+          where: { id: run.otpSessionId, ...baseWhere },
+          select: { id: true, accountEmail: true, expiresAt: true },
+        })
+      : null;
+
+  if (!session && run.account?.email) {
+    session = await prisma.otpSession.findFirst({
+      where: {
+        accountEmail: run.account.email,
+        orderRunId: null,
+        ...baseWhere,
+      },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, accountEmail: true, expiresAt: true },
+    });
+  }
+
+  return { status: 200 as const, body: { session } };
+}
+
+export async function submitManualOtp(user: AuthUser, id: string, body: unknown, res: Response) {
+  if (!(await assertOwnsRecord(user, 'trackingSyncRun', id, res))) return null;
+
+  const { sessionId, otp } = TrackingManualOtpSchema.parse(body);
+  await otpSessionManager.resolveManualOtp(sessionId, otp);
+  return { status: 200 as const, body: { success: true, message: 'Manual OTP submitted — sync resumed' } };
 }

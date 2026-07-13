@@ -213,7 +213,13 @@ export class FlipkartAccountBalanceScraper {
     await page.click("xpath=//button[normalize-space()='Request OTP']");
 
     const sessionId = await otpSessionManager.createSession(account.email, null);
-    const otp = await otpSessionManager.waitForOtp(sessionId);
+    otpSessionManager.startAutoOtpPolls(sessionId, account);
+    let otp: string;
+    try {
+      otp = await otpSessionManager.waitForOtp(sessionId);
+    } finally {
+      otpSessionManager.stopAllPolls(sessionId);
+    }
 
     const otpInputs = page.locator("xpath=//input[@maxlength='1']");
     const count = await otpInputs.count();

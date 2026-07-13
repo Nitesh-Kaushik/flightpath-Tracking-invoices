@@ -40,6 +40,16 @@ export const listSyncRuns = asyncHandler(async (req: Request, res: Response) => 
   res.json(await trackingService.listTrackingSyncRuns(req.user!));
 });
 
+export const pendingOtp = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.getPendingOtp(req.user!, paramId(req), res);
+  if (result) res.status(result.status).json(result.body);
+});
+
+export const submitManualOtp = asyncHandler(async (req: Request, res: Response) => {
+  const result = await trackingService.submitManualOtp(req.user!, paramId(req), req.body, res);
+  if (result) res.status(result.status).json(result.body);
+});
+
 /** POST /sync/:id/cancel — Stop button for one sync run */
 export const cancelSync = asyncHandler(async (req: Request, res: Response) => {
   const result = await trackingService.cancelTrackingSync(req.user!, paramId(req));

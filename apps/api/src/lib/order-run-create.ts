@@ -1,5 +1,7 @@
 import { OrderRunStatus, PaymentOption, prisma } from '@flipkart/database';
 import { orderQueue } from '../jobs/queues/order-queue';
+import { runOrderRunInline } from '../jobs/order-run-processor';
+import { isRedisAvailable } from '../shared/redis-health';
 import { broadcastOrderStatus } from '../socket';
 
 export type CreateOrderRunInput = {
@@ -121,9 +123,22 @@ export async function queueOrderRun(runId: string): Promise<void> {
     },
   });
 
-  const job = await orderQueue.add('execute-order', { runId }, { jobId: `${runId}-${Date.now()}` });
-  await prisma.orderRun.update({ where: { id: runId }, data: { jobId: job.id } });
   broadcastOrderStatus(runId, OrderRunStatus.Queued);
+
+  const redisOk = await isRedisAvailable();
+  if (redisOk) {
+    try {
+      const job = await orderQueue.add('execute-order', { runId }, { jobId: `${runId}-${Date.now()}` });
+      await prisma.orderRun.update({ where: { id: runId }, data: { jobId: job.id } });
+      return;
+    } catch (err) {
+      console.warn('[order-run] BullMQ enqueue failed — running inline:', err);
+    }
+  } else {
+    console.warn('[order-run] Redis unavailable — starting checkout bot inline (Chrome will open directly)');
+  }
+
+  runOrderRunInline(runId);
 }
 
 /** @deprecated Use createOrderRun — kept for backwards compatibility in tests */

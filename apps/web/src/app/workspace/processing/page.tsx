@@ -48,7 +48,7 @@ const STATUS_BADGE: Record<string, string> = {
 
 const STATUS_HINT: Record<string, string> = {
   Pending: 'Ready — click Run',
-  Queued: 'Waiting for worker…',
+  Queued: 'Starting bot…',
   LoggingIn: 'Login / OTP — paste OTP below or type in Chrome',
   InCart: 'Product page → bank offer / buy button → checkout',
   ApplyingOffers: 'Coupons / SuperCoins',
@@ -215,6 +215,7 @@ function ProcessingContent() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [running, setRunning] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [redisOk, setRedisOk] = useState<boolean | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -225,6 +226,10 @@ function ProcessingContent() {
   }, []);
 
   useEffect(() => {
+    fetch(`${getSocketUrl()}/health`)
+      .then((r) => r.json())
+      .then((h: { redis?: boolean }) => setRedisOk(h.redis ?? null))
+      .catch(() => setRedisOk(null));
     load();
     apiFetch<{ limit: number }>('/api/settings/concurrency').then((d) => setConcurrency(d.limit));
     const interval = setInterval(load, 5000);
@@ -337,6 +342,12 @@ function ProcessingContent() {
         <div className="rounded-lg border border-indigo-500/50 bg-indigo-500/10 px-4 py-3 text-sm text-indigo-200">
           <strong>Bot running:</strong> {activeRun.status} — {STATUS_HINT[activeRun.status] ?? 'In progress…'}
           {activeRun.cartTotal != null && ` · Cart ₹${activeRun.cartTotal}`}
+        </div>
+      )}
+
+      {redisOk === false && (
+        <div className="rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          Redis queue is off — orders run directly in the API (Chrome should open when you click Run). Start Memurai for queue mode.
         </div>
       )}
 
