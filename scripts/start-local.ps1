@@ -64,6 +64,7 @@ Set-Location '$Root'
 `$env:OTP_WEBHOOK_SECRET='apk-shared-secret-change-me'
 `$env:SOCKET_CORS_ORIGIN='http://localhost:3000'
 `$env:HEADLESS='false'
+`$env:LOGIN_EXECUTION='server'
 `$env:DEMO_AT_PRODUCT_PAGE='false'
 npm run dev -w @flipkart/api -- --worker
 "@

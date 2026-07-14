@@ -6,10 +6,11 @@ call "%~dp0_common.bat"
 
 echo.
 echo  ============================================================
-echo   BUILD FlipkartSuite.exe  (full dashboard shell)
+echo   BUILD FlipkartSuite.exe  (same UI as VPS website)
 echo  ============================================================
-echo   Same UI as the website. Data on Local or VPS server.
-echo   Member login = own data only. Admin = all data.
+echo   Opens https://flipkart.flightpath.co.in in a native window.
+echo   No separate Tk login screen — use website Member login inside.
+echo   Local agent ^(Chrome on PC^) is started by team\RUN-EXE.bat
 echo  ============================================================
 echo.
 
@@ -61,7 +62,6 @@ if not exist "dist\FlipkartSuite.exe" (
 echo [3/3] Copying to team\dist\ ...
 if not exist "%REPO_ROOT%\team\dist" mkdir "%REPO_ROOT%\team\dist"
 copy /Y "dist\FlipkartSuite.exe" "%REPO_ROOT%\team\dist\FlipkartSuite.exe" >nul
-:: Keep old smoke name as copy for docs that still mention it
 copy /Y "dist\FlipkartSuite.exe" "%REPO_ROOT%\team\dist\FlipkartSuite-Smoke.exe" >nul
 
 echo.
@@ -70,5 +70,7 @@ echo   BUILD OK
 echo  ============================================================
 echo   EXE: team\dist\FlipkartSuite.exe
 echo   Run: team\RUN-EXE.bat
+echo        ^(starts local agent + opens VPS UI — same as browser^)
+echo   Optional setup only: FlipkartSuite.exe --launcher
 echo  ============================================================
 pause

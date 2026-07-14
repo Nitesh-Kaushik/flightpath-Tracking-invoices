@@ -3,9 +3,11 @@
 See also: [MERGE_VISHAL_SENIOR_MAIN.md](MERGE_VISHAL_SENIOR_MAIN.md)
 
 **Now:**  
-- EXE embeds full web dashboard (data on VPS)  
+- EXE opens the **same** web dashboard as VPS (no separate Tk login UI by default)  
+- `team\RUN-EXE.bat` starts `desktop-agent` + WebView/EXE  
 - **All Playwright ops queue to `apps/desktop-agent`** on the operator PC:  
   `LOGIN` · `REFRESH_BALANCES` · `ADD_GIFT_CARD` · `CHECKOUT` · `TRACKING_SCRAPE` · `TRACKING_SYNC`  
+- VPS: `LOGIN_EXECUTION=agent` + `NODE_ENV=production` (Chromium must not run on VPS RAM)  
 - Vishal: Instamail OTP + Tracking Sync (See All Updates) + buy-now / address checkout  
 - Login / gift / SuperCoin sync via `/api/desktop/persist-account`  
 - Checkout / tracking need `databaseUrl` in `%APPDATA%\FlipkartSuite\agent.json`  

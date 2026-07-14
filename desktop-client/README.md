@@ -2,45 +2,34 @@
 
 ## What it is
 
-A Windows EXE that opens the **same Flipkart dashboard** as the website inside a native window.
+A Windows window that shows the **same Flipkart dashboard** as https://flipkart.flightpath.co.in  
+(Member/Admin login happens **inside that web UI** — not a separate Tk screen).
 
 | Concern | Behavior |
 |---------|----------|
-| UI | Identical to `apps/web` (Accounts, Checkout, Tracking, Gift Cards, …) |
-| Login | Member / Admin credentials from **Management → Members** |
-| Data | Always on the **server** (Local Postgres or VPS) — not a separate EXE database |
-| RBAC | **Admin** sees all rows; **Member** sees only `ownerId = self` |
-| Automation | Playwright runs on the machine that hosts the API (Local PC or VPS) |
+| UI | Identical to VPS website (`apps/web`) |
+| Suite login | Inside the embedded website |
+| Data | Always on the **server** (VPS or Local Postgres) |
+| Flipkart Account Login / Gift / Checkout Chrome | **This PC** via `apps/desktop-agent` |
+| Why local Chrome | VPS RAM cannot host Chromium profiles for every member (N accounts × members) |
 
 ## Build & run
 
 | Step | Command |
 |------|---------|
-| Install deps | `pip install -r desktop-client/requirements.txt` |
-| Run (dev) | `python desktop-client/main.py` or `team\RUN-EXE.bat` |
 | Build EXE | `team\BUILD-EXE.bat` → `team\dist\FlipkartSuite.exe` |
+| Daily run | `team\RUN-EXE.bat` (starts agent + opens VPS UI) |
+| Agent only | `team\RUN-LOCAL-AGENT.bat` |
+| One-time agent credentials | First `RUN-EXE.bat` prompt, or `FlipkartSuite.exe --launcher` |
 
-## Targets
-
-| Preset | Web | API |
-|--------|-----|-----|
-| VPS | https://flipkart.flightpath.co.in | https://api.flipkart.flightpath.co.in |
-| Local | http://127.0.0.1:3000 | http://127.0.0.1:4000 |
-
-Local needs `team\PULL-AND-RUN.bat` first.
-
-## API helpers (shell / future agent)
-
-- `GET /api/desktop/bootstrap` — user + allowed modules  
-- `GET /api/desktop/sync` — scoped counts + recent accounts  
+`RUN-EXE.bat` writes `%APPDATA%\FlipkartSuite\agent.json` once, then opens the VPS UI.
 
 ## Files
 
 | File | Role |
 |------|------|
-| `main.py` | Launcher + WebView shell |
+| `main.py` | WebView shell (default = VPS UI; `--launcher` = optional setup) |
 | `config.py` | `%APPDATA%/FlipkartSuite/config.json` |
 | `api_client.py` | Optional REST helpers |
-| `smoke_client.py` | Alias → `main.py` |
 
-Architecture roadmap: `docs/DESKTOP_CLIENT_EXE.md`
+Architecture: `docs/DESKTOP_CLIENT_EXE.md`

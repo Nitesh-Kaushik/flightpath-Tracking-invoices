@@ -26,9 +26,10 @@ TWO OPERATING MODES
 
 DESKTOP EXE + LOCAL AGENT:
   team\BUILD-EXE.bat
-  team\RUN-EXE.bat
-  team\RUN-LOCAL-AGENT.bat
+  team\RUN-EXE.bat          ← opens same UI as VPS + starts local agent
+  team\RUN-LOCAL-AGENT.bat  ← agent only (Chrome on this PC)
 
+  VPS never runs Flipkart Chromium for members (LOGIN_EXECUTION=agent).
   Accounts: Login + "Refresh status"
   Checkout / Tracking Sync: optional databaseUrl in agent.json
 

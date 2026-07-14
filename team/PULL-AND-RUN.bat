@@ -103,7 +103,9 @@ if errorlevel 1 (
 )
 
 echo [7/7] Starting API + Web ...
-start "Flipkart API + Worker" cmd /k cd /d "%REPO_ROOT%" ^&^& npm run dev -w @flipkart/api -- --worker
+:: Local Excel-style Chrome on this PC (not desktop-agent queue)
+set LOGIN_EXECUTION=server
+start "Flipkart API + Worker" cmd /k cd /d "%REPO_ROOT%" ^&^& set LOGIN_EXECUTION=server^&^& npm run dev -w @flipkart/api -- --worker
 timeout /t 3 /nobreak >nul
 start "Flipkart Web" cmd /k cd /d "%REPO_ROOT%" ^&^& npm run dev -w @flipkart/web
 timeout /t 2 /nobreak >nul

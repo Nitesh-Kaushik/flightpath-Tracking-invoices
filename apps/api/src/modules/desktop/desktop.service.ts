@@ -31,12 +31,19 @@ const MODULE_CATALOG: { key: PermissionKey; label: string; href: string }[] = [
   { key: 'smsApk', label: 'SMS OTP Platform', href: '/workspace/sms-apk' },
 ];
 
-/** production → agent (Chrome on PC); development → server unless LOGIN_EXECUTION=agent */
+/**
+ * Where Playwright Chromium runs.
+ * - LOGIN_EXECUTION=server → API host (local PULL-AND-RUN sets this)
+ * - LOGIN_EXECUTION=agent  → operator PC (desktop-agent)
+ * - unset → agent (safe default — never burn VPS RAM on Chromium profiles)
+ *
+ * Do not infer from NODE_ENV alone: VPS may run `npm run dev` with
+ * NODE_ENV=development, which previously opened Chrome on the server.
+ */
 export function shouldRunAutomationOnServer(): boolean {
   const mode = (process.env.LOGIN_EXECUTION ?? '').toLowerCase();
   if (mode === 'server') return true;
-  if (mode === 'agent') return false;
-  return process.env.NODE_ENV !== 'production';
+  return false;
 }
 
 /** @deprecated use shouldRunAutomationOnServer */

@@ -26,7 +26,9 @@ RUN npm run generate -w @flipkart/database && npm run build -w @flipkart/databas
 
 WORKDIR /app/apps/api
 
-# VPS has no desktop GUI — bots must run headless on the server
+# VPS: data API only. Playwright Login/Checkout runs on operator PCs (desktop-agent).
+ENV NODE_ENV=production
+ENV LOGIN_EXECUTION=agent
 ENV HEADLESS=true
 
 EXPOSE 4000
