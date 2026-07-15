@@ -524,7 +524,8 @@ export class FlipkartCheckoutBot {
     storageState?: BrowserContextOptions['storageState'],
   ): BrowserContextOptions {
     const options: BrowserContextOptions = {
-      viewport: { width: 1366, height: 768 },
+      // null viewport = use real maximized / fullscreen window size
+      viewport: null,
       userAgent:
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
     };
@@ -533,6 +534,36 @@ export class FlipkartCheckoutBot {
     options.geolocation = undefined;
     options.permissions = [];
     return options;
+  }
+
+  /** Force Chrome into fullscreen (always) after context/page create. */
+  private async ensureFullscreenWindow(): Promise<void> {
+    const page = this.page;
+    if (!page) return;
+    try {
+      const session = await this.context!.newCDPSession(page);
+      const { windowId } = (await session.send('Browser.getWindowForTarget')) as { windowId: number };
+      await session.send('Browser.setWindowBounds', {
+        windowId,
+        bounds: { windowState: 'fullscreen' },
+      });
+      console.log('[checkout-bot] Chrome window set to fullscreen');
+    } catch (err) {
+      console.warn(
+        '[checkout-bot] Fullscreen CDP failed — trying maximize:',
+        err instanceof Error ? err.message : err,
+      );
+      try {
+        const session = await this.context!.newCDPSession(page);
+        const { windowId } = (await session.send('Browser.getWindowForTarget')) as { windowId: number };
+        await session.send('Browser.setWindowBounds', {
+          windowId,
+          bounds: { windowState: 'maximized' },
+        });
+      } catch {
+        /* non-fatal */
+      }
+    }
   }
 
   private async initContext(
@@ -548,6 +579,7 @@ export class FlipkartCheckoutBot {
     });
     this.page = await this.context.newPage();
     this.attachNavigationGuard();
+    await this.ensureFullscreenWindow();
   }
 
   async launch(proxyUrl?: string | null): Promise<void> {
@@ -559,6 +591,8 @@ export class FlipkartCheckoutBot {
         '--disable-blink-features=AutomationControlled',
         '--no-sandbox',
         '--disable-dev-shm-usage',
+        '--start-maximized',
+        '--start-fullscreen',
       ],
     });
     await this.initContext(proxyUrl);
@@ -3142,17 +3176,453 @@ export class FlipkartCheckoutBot {
 
   // ─── Cart Injection & Constraints ─────────────────────────────────────────
 
+  /** Keywords from product URL slug for matching the target cart line. */
+  private productMatchTokens(productUrl: string): string[] {
+    try {
+      const path = new URL(productUrl).pathname;
+      const beforeP = path.split('/p/')[0] ?? path;
+      const slug = beforeP.split('/').filter(Boolean).pop() ?? '';
+      return slug
+        .toLowerCase()
+        .split(/[-_]+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 3 && !/^(itm|www|com|in|gb|ram)$/i.test(t));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Product page: click Add to Cart (text) or the sticky cart icon
+   * (square cart button left of "Buy with EMI" / "Buy now").
+   */
+  private async clickAddToCartOnProductPage(): Promise<boolean> {
+    const page = this.page!;
+    console.log('[checkout-bot] Product page — clicking Add to Cart / cart icon…');
+
+    // 1) Explicit ADD TO CART text buttons
+    for (const selector of ADD_TO_CART_SELECTORS) {
+      try {
+        const btn = page.locator(selector).first();
+        if (!(await btn.isVisible({ timeout: 700 }).catch(() => false))) continue;
+        const text = (await btn.innerText().catch(() => '')).replace(/\s+/g, ' ').trim();
+        if (/similar|combo|bundle|buy with emi|buy now/i.test(text)) continue;
+        await btn.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
+        await btn.click({ timeout: 4000, force: true });
+        console.log(`[checkout-bot] Add to Cart text click: "${text.slice(0, 40)}"`);
+        await page.waitForTimeout(500);
+        return true;
+      } catch {
+        /* next */
+      }
+    }
+
+    // 2) Sticky bottom cart icon (left of Buy with EMI / Buy now) — screenshot 3
+    const iconHit = await page
+      .evaluate(() => {
+        const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+        const vh = window.innerHeight;
+        const candidates = [...document.querySelectorAll('button, [role="button"], a, div')].filter((el) => {
+          const r = (el as HTMLElement).getBoundingClientRect();
+          if (r.width < 28 || r.height < 28 || r.width > 120 || r.height > 90) return false;
+          if (r.bottom < vh * 0.55 || r.top > vh) return false;
+          const t = norm((el as HTMLElement).innerText ?? '');
+          if (/buy now|buy with emi|buy at|exchange|apply/i.test(t)) return false;
+          // Prefer near a Buy now / EMI sibling in the same sticky bar
+          const parent = el.parentElement;
+          if (!parent) return false;
+          const parentText = norm(parent.innerText ?? '');
+          return /buy now|buy with emi|buy at/i.test(parentText);
+        }) as HTMLElement[];
+
+        // Prefer leftmost square-ish control in sticky purchase bar
+        candidates.sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+        const el = candidates[0];
+        if (!el) return null;
+        el.scrollIntoView({ block: 'center', behavior: 'instant' });
+        const r = el.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })
+      .catch(() => null);
+
+    if (iconHit && typeof iconHit === 'object' && 'x' in iconHit) {
+      console.log(`[checkout-bot] Sticky cart icon click @ (${Math.round(iconHit.x)}, ${Math.round(iconHit.y)})`);
+      await page.mouse.click(iconHit.x, iconHit.y);
+      await page.waitForTimeout(500);
+      return true;
+    }
+
+    // 3) Aria / title cart
+    for (const sel of [
+      '[aria-label*="Add to cart" i]',
+      '[aria-label*="add to cart" i]',
+      '[title*="Add to cart" i]',
+      'button[aria-label*="cart" i]',
+    ]) {
+      try {
+        const btn = page.locator(sel).first();
+        if (!(await btn.isVisible({ timeout: 600 }).catch(() => false))) continue;
+        await btn.click({ timeout: 3000, force: true });
+        console.log(`[checkout-bot] Cart via ${sel}`);
+        await page.waitForTimeout(400);
+        return true;
+      } catch {
+        /* next */
+      }
+    }
+
+    return false;
+  }
+
+  /**
+   * After Add to Cart: click GO TO CART if shown, else header cart icon, else /viewcart.
+   */
+  private async ensureOnCartPage(): Promise<void> {
+    const page = this.page!;
+    if (/viewcart/i.test(page.url())) {
+      await this.dismissCartBlockers();
+      return;
+    }
+
+    // Toast / modal "GO TO CART"
+    const goSelectors = [
+      'text=GO TO CART',
+      'text=Go to Cart',
+      'text=Go To Cart',
+      'text=VIEW CART',
+      'text=View Cart',
+      "xpath=//button[contains(translate(., 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 'GO TO CART')]",
+      "xpath=//a[contains(translate(., 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'), 'GO TO CART')]",
+    ];
+    for (const sel of goSelectors) {
+      if (await page.locator(sel).first().click({ timeout: 1200 }).then(() => true).catch(() => false)) {
+        console.log('[checkout-bot] Clicked GO TO CART');
+        await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+        await page.waitForTimeout(400);
+        if (/viewcart/i.test(page.url())) {
+          await this.dismissCartBlockers();
+          return;
+        }
+      }
+    }
+
+    await this.dismissAddToCartModal();
+
+    // Header cart icon (click again as user described)
+    const headerCart = page.locator('a[href*="viewcart"]').first();
+    if (await headerCart.isVisible({ timeout: 1500 }).catch(() => false)) {
+      console.log('[checkout-bot] Clicking header Cart icon');
+      await headerCart.click({ timeout: 4000 }).catch(() => {});
+      await page.waitForLoadState('domcontentloaded', { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(400);
+    }
+
+    if (!/viewcart/i.test(page.url())) {
+      console.log('[checkout-bot] Navigating directly to /viewcart');
+      await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    }
+    await this.dismissCartBlockers();
+    await this.dismissPopups();
+  }
+
+  /**
+   * Keep only the target product in cart — click Remove on every other line
+   * (Save for later | Remove | Buy this now row).
+   */
+  private async removeOtherCartItems(productUrl: string): Promise<void> {
+    const page = this.page!;
+    const tokens = this.productMatchTokens(productUrl);
+    console.log(`[checkout-bot] Cart cleanup — keep product matching: [${tokens.slice(0, 6).join(', ')}…]`);
+
+    for (let pass = 0; pass < 12; pass++) {
+      const removed = await page.evaluate((matchTokens: string[]) => {
+        const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+        const matches = (text: string) => {
+          const t = text.toLowerCase();
+          if (!matchTokens.length) return true;
+          const hits = matchTokens.filter((tok) => t.includes(tok)).length;
+          return hits >= Math.min(3, Math.max(2, Math.ceil(matchTokens.length * 0.45)));
+        };
+
+        // Find Remove controls; walk up to a card-sized container
+        const removeEls = [...document.querySelectorAll('button, [role="button"], div, span, a')].filter((el) => {
+          const t = norm(el.textContent ?? '');
+          return /^remove$/i.test(t) || /^remove$/i.test(norm(t.replace(/[^\w\s]/g, '')));
+        }) as HTMLElement[];
+
+        for (const rem of removeEls) {
+          let card: HTMLElement | null = rem;
+          for (let i = 0; i < 8 && card; i++) {
+            const t = norm(card.innerText ?? '');
+            if (t.length > 40 && t.length < 2500 && /₹/.test(t)) break;
+            card = card.parentElement;
+          }
+          if (!card) continue;
+          const cardText = norm(card.innerText ?? '');
+          if (matches(cardText)) continue; // keep target
+          rem.click();
+          return true;
+        }
+        return false;
+      }, tokens);
+
+      if (!removed) break;
+
+      await page.waitForTimeout(350);
+      // Confirm REMOVE in dialog if shown
+      const confirm =
+        (await page.getByRole('button', { name: /^remove$/i }).last().click({ timeout: 1500 }).then(() => true).catch(() => false)) ||
+        (await page.locator('text=/^REMOVE$/i').last().click({ timeout: 1200 }).then(() => true).catch(() => false)) ||
+        (await page.getByText(/^Remove$/i).last().click({ timeout: 1000 }).then(() => true).catch(() => false));
+      if (confirm) {
+        console.log('[checkout-bot] Confirmed Remove on non-target cart item');
+        await page.waitForTimeout(500);
+      }
+    }
+
+    const body = await page.locator('body').innerText().catch(() => '');
+    if (/your cart is empty|empty cart/i.test(body)) {
+      throw new Error('Cart became empty after cleanup — target product was removed or never added');
+    }
+  }
+
+  /**
+   * Cart Qty flow (screenshots 5–7):
+   *   Qty: N → more → Enter Quantity → type qty → APPLY
+   * Skip entirely when quantity is 1.
+   */
+  private async setCartItemQuantity(quantity: number): Promise<void> {
+    const qty = Math.max(1, Math.floor(Number(quantity) || 1));
+    if (qty <= 1) {
+      console.log('[checkout-bot] Quantity is 1 — skipping Qty / more / Enter Quantity');
+      return;
+    }
+
+    const page = this.page!;
+    if (!/viewcart/i.test(page.url())) {
+      await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 60000 });
+    }
+    await this.dismissCartBlockers();
+    await this.dismissPopups();
+    // Cart line items hydrate async — wait for Qty control
+    await page
+      .locator('text=/Qty\\s*:\\s*\\d+/i')
+      .first()
+      .waitFor({ state: 'visible', timeout: 12000 })
+      .catch(() => {});
+    await page.waitForTimeout(400);
+
+    console.log(`[checkout-bot] Setting cart quantity to ${qty} via Qty → more → Enter Quantity`);
+
+    const clickQtyDropdown = async (): Promise<boolean> => {
+      // Prefer DOM scan — Flipkart Qty control is often a div, not a real <button>
+      const hit = await page
+        .evaluate(() => {
+          const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+          const nodes = [...document.querySelectorAll('div, span, button, [role="button"], select')];
+          const candidates = nodes.filter((el) => {
+            const t = norm(el.textContent ?? '');
+            if (!/^qty\s*:\s*\d+$/i.test(t) && !/^qty\s*:\s*\d+/i.test(t)) return false;
+            // Prefer the compact control, not a huge card that merely contains "Qty: 1"
+            if (t.length > 24) return false;
+            const r = (el as HTMLElement).getBoundingClientRect();
+            return r.width > 20 && r.height > 12 && r.bottom > 0 && r.top < window.innerHeight;
+          }) as HTMLElement[];
+          // Smallest matching node (actual dropdown chip)
+          candidates.sort((a, b) => {
+            const ta = norm(a.textContent ?? '').length;
+            const tb = norm(b.textContent ?? '').length;
+            if (ta !== tb) return ta - tb;
+            return a.getBoundingClientRect().width - b.getBoundingClientRect().width;
+          });
+          const el = candidates[0];
+          if (!el) return null;
+          el.scrollIntoView({ block: 'center', behavior: 'instant' });
+          const r = el.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2, label: norm(el.textContent ?? '') };
+        })
+        .catch(() => null);
+
+      if (hit && typeof hit === 'object' && 'x' in hit) {
+        console.log(`[checkout-bot] Qty dropdown click: "${hit.label}" @ (${Math.round(hit.x)}, ${Math.round(hit.y)})`);
+        await page.mouse.click(hit.x, hit.y);
+        await page.waitForTimeout(450);
+        return true;
+      }
+
+      const locators = [
+        page.locator('text=/Qty\\s*:\\s*\\d+/i').first(),
+        page.getByText(/Qty\s*:\s*\d+/i).first(),
+        page.locator("xpath=//*[contains(translate(normalize-space(.),'QTY','qty'),'qty:') and string-length(normalize-space(.))<20]").first(),
+      ];
+      for (const loc of locators) {
+        try {
+          if (!(await loc.isVisible({ timeout: 1500 }).catch(() => false))) continue;
+          await loc.scrollIntoViewIfNeeded({ timeout: 3000 }).catch(() => {});
+          await loc.click({ timeout: 4000, force: true });
+          await page.waitForTimeout(450);
+          return true;
+        } catch {
+          /* next */
+        }
+      }
+      return false;
+    };
+
+    const openMoreAndFill = async (): Promise<boolean> => {
+      // If desired qty is in the quick list (1–3 / 1–9), click it directly
+      if (qty <= 9) {
+        const direct = page
+          .locator(`[role="listbox"] >> text=/^${qty}$/`)
+          .or(page.locator(`[role="menu"] >> text=/^${qty}$/`))
+          .or(page.getByRole('option', { name: String(qty) }))
+          .or(page.locator(`xpath=//div[normalize-space()='${qty}' or normalize-space()='${qty}.']`))
+          .first();
+        if (await direct.isVisible({ timeout: 700 }).catch(() => false)) {
+          await direct.click({ timeout: 2000 });
+          await page.waitForTimeout(400);
+          console.log(`[checkout-bot] Selected Qty ${qty} from dropdown list`);
+          return true;
+        }
+      }
+
+      // Click "more" (screenshot 6)
+      const moreClicked =
+        (await page
+          .evaluate(() => {
+            const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+            const el = [...document.querySelectorAll('div, span, button, li, [role="option"], a')].find((n) => {
+              const t = norm(n.textContent ?? '');
+              return /^more$/i.test(t);
+            }) as HTMLElement | undefined;
+            if (!el) return false;
+            el.scrollIntoView({ block: 'center', behavior: 'instant' });
+            el.click();
+            return true;
+          })
+          .catch(() => false)) ||
+        (await page.getByText(/^more$/i).first().click({ timeout: 2500 }).then(() => true).catch(() => false)) ||
+        (await page.locator('text=/^more$/i').first().click({ timeout: 2000 }).then(() => true).catch(() => false));
+
+      if (!moreClicked) {
+        console.warn('[checkout-bot] Qty "more" not found');
+        return false;
+      }
+      console.log('[checkout-bot] Clicked Qty → more');
+      await page.waitForTimeout(500);
+
+      // Enter Quantity modal (screenshot 7)
+      const qtyInput = page
+        .getByPlaceholder(/^Quantity$/i)
+        .or(page.getByPlaceholder(/Quantity/i))
+        .or(page.locator('input[placeholder*="Quantity" i]'))
+        .or(page.locator("xpath=//*[contains(.,'Enter Quantity')]//input"))
+        .or(page.locator('[role="dialog"] input'))
+        .or(page.locator('input[type="number"], input[type="tel"], input[type="text"]'))
+        .first();
+
+      try {
+        await qtyInput.waitFor({ state: 'visible', timeout: 6000 });
+      } catch {
+        console.warn('[checkout-bot] Enter Quantity input not visible');
+        return false;
+      }
+
+      await qtyInput.click({ timeout: 2000 });
+      await qtyInput.fill('');
+      await qtyInput.press('Control+A').catch(() => {});
+      await qtyInput.fill(String(qty));
+      // Some Flipkart builds need type() for React controlled inputs
+      await qtyInput.evaluate((el, value) => {
+        const input = el as HTMLInputElement;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+        setter?.call(input, value);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      }, String(qty));
+      await page.waitForTimeout(200);
+      console.log(`[checkout-bot] Typed quantity ${qty} in Enter Quantity modal`);
+
+      const applyClicked =
+        (await page
+          .evaluate(() => {
+            const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
+            const btn = [...document.querySelectorAll('button, [role="button"], div, span')].find((n) => {
+              const t = norm(n.textContent ?? '');
+              return /^apply$/i.test(t);
+            }) as HTMLElement | undefined;
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })
+          .catch(() => false)) ||
+        (await page.getByRole('button', { name: /^apply$/i }).first().click({ timeout: 3000 }).then(() => true).catch(() => false)) ||
+        (await page.locator('text=/^APPLY$/i').first().click({ timeout: 2000 }).then(() => true).catch(() => false));
+
+      if (!applyClicked) {
+        console.warn('[checkout-bot] APPLY not found on Enter Quantity modal');
+        return false;
+      }
+      await page.waitForTimeout(700);
+      return true;
+    };
+
+    const qtyLooksUpdated = async (): Promise<boolean> => {
+      const body = await page.locator('body').innerText().catch(() => '');
+      return new RegExp(`Qty\\s*:\\s*${qty}\\b`, 'i').test(body);
+    };
+
+    let ok = false;
+    for (let attempt = 1; attempt <= 3 && !ok; attempt++) {
+      console.log(`[checkout-bot] Qty set attempt ${attempt}/3`);
+      const opened = await clickQtyDropdown();
+      if (!opened) {
+        console.warn(`[checkout-bot] Qty dropdown not found (attempt ${attempt})`);
+        await page.waitForTimeout(600);
+        continue;
+      }
+      ok = await openMoreAndFill();
+      if (ok && (await qtyLooksUpdated())) {
+        console.log(`[checkout-bot] Cart quantity confirmed as Qty: ${qty}`);
+        return;
+      }
+      if (ok) {
+        // APPLY may have worked even if label refresh is slow
+        await page.waitForTimeout(800);
+        if (await qtyLooksUpdated()) {
+          console.log(`[checkout-bot] Cart quantity confirmed as Qty: ${qty}`);
+          return;
+        }
+        console.warn('[checkout-bot] APPLY clicked but Qty label not updated yet — retrying');
+        ok = false;
+      }
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(400);
+    }
+
+    if (await qtyLooksUpdated()) {
+      console.log(`[checkout-bot] Cart quantity set to ${qty}`);
+      return;
+    }
+
+    throw new Error(
+      `Could not set cart quantity to ${qty} — Qty → more → Enter Quantity → APPLY failed after retries`,
+    );
+  }
+
   async addToCartAndValidate(ctx: OrderRunContext): Promise<{ cartTotal: number; deliveryDate: Date | null }> {
     const { run } = ctx;
     const page = this.page!;
     await this.callbacks.onStatusChange(OrderRunStatus.InCart, { step: 'product_page', url: run.productUrl });
 
+    await this.ensureFullscreenWindow();
     this.setRecoveryUrl(run.productUrl);
     await page.goto(run.productUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
-    await page.waitForLoadState('networkidle', { timeout: 4000 }).catch(() => {});
+    await page.waitForLoadState('domcontentloaded', { timeout: 8000 }).catch(() => {});
     await this.dismissPopups(true);
     await this.dismissBrowserPermissionPrompts();
     await this.waitForProductPageReady();
+    await this.ensureFullscreenWindow();
 
     if (isDemoAtProductPage()) {
       await this.callbacks.onStatusChange(OrderRunStatus.ManualIntervention, {
@@ -3169,53 +3639,51 @@ export class FlipkartCheckoutBot {
       await runProductPageDemoRecording(page, { runId: run.id, productUrl: run.productUrl });
     }
 
-    console.log('[checkout-bot] Product page — clicking Buy Now / Add to cart');
-    if (run.quantity > 1) {
-      await this.setProductQuantity(run.quantity);
-      await this.recoverToProductPage(run.productUrl, 'after quantity');
-    }
-    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }));
-    await page.waitForTimeout(300);
     await this.assertProductBuyable();
 
-    let purchasePath = await this.clickAddToCartOrBuyNow();
-    if (
-      !/checkout|buyflow|address|payment|viewcart|confirm/i.test(page.url()) &&
-      this.isBlockedFlipkartPage(page.url())
-    ) {
-      await this.recoverToProductPage(run.productUrl, 'after buy click');
+    // 1) Add to Cart (icon or button) — do NOT Buy Now for this flow
+    let added = await this.clickAddToCartOnProductPage();
+    if (!added) {
+      console.warn('[checkout-bot] Add to Cart icon/text missed — falling back to purchase CTA scan');
+      await this.clickAddToCartOrBuyNow().catch(() => null);
     }
 
-    const stillOnPdp = /\/p\//.test(page.url()) && !page.url().includes('viewcart');
-    if (stillOnPdp) {
-      console.warn('[checkout-bot] Still on product page — retrying purchase click');
-      purchasePath = await this.clickAddToCartOrBuyNow();
+    // 2) GO TO CART / header cart /viewcart
+    await this.ensureOnCartPage();
+
+    const cartBodyEarly = await page.locator('body').innerText().catch(() => '');
+    if (/empty cart|your cart is empty/i.test(cartBodyEarly)) {
+      // Retry once: back to PDP → Add to Cart → cart
+      console.warn('[checkout-bot] Cart empty — retrying Add to Cart from product page');
+      await page.goto(run.productUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+      await this.waitForProductPageReady();
+      added = await this.clickAddToCartOnProductPage();
+      if (!added) await this.clickAddToCartOrBuyNow().catch(() => null);
+      await this.ensureOnCartPage();
     }
 
-    let cartTotal: number;
-    let deliveryDate: Date | null;
-
-    if (purchasePath === 'checkout') {
-      console.log('[checkout-bot] On checkout — skipping cart page');
-      this.setRecoveryUrl(page.url());
-      cartTotal = await this.scrapePriceFromPage();
-      deliveryDate = await this.scrapeEstimatedDelivery();
-    } else {
-      await this.dismissAddToCartModal();
-      if (!/viewcart|checkout|buyflow|address|payment/i.test(page.url())) {
-        await page.goto('https://www.flipkart.com/viewcart', { waitUntil: 'domcontentloaded', timeout: 60000 });
-      }
-      await this.dismissCartBlockers();
-      await this.dismissPopups();
-      const cartBody = await page.locator('body').innerText().catch(() => '');
-      if (/empty cart|your cart is empty/i.test(cartBody)) {
-        throw new Error(
-          'Cart is empty after purchase click — use exact product URL and ensure Buy now / Buy at button is visible',
-        );
-      }
-      cartTotal = await this.scrapeCartTotal();
-      deliveryDate = await this.scrapeEstimatedDelivery();
+    const cartBody = await page.locator('body').innerText().catch(() => '');
+    if (/empty cart|your cart is empty/i.test(cartBody)) {
+      throw new Error(
+        'Cart is empty after Add to Cart — ensure product URL is buyable and cart icon / ADD TO CART is visible',
+      );
     }
+
+    // 3) Remove other items — keep only this product
+    await this.removeOtherCartItems(run.productUrl);
+
+    // 4) Qty → more → Enter Quantity (skip when qty === 1)
+    const desiredQty = Math.max(1, Math.floor(Number(run.quantity) || 1));
+    console.log(`[checkout-bot] Cart ready — desired quantity from order run = ${desiredQty}`);
+    await this.callbacks.onStatusChange(OrderRunStatus.InCart, {
+      step: 'set_cart_quantity',
+      quantity: desiredQty,
+    });
+    await this.setCartItemQuantity(desiredQty);
+
+    await this.dismissCartBlockers();
+    const cartTotal = await this.scrapeCartTotal();
+    const deliveryDate = await this.scrapeEstimatedDelivery();
 
     await prisma.orderRun.update({
       where: { id: run.id },
@@ -3225,7 +3693,6 @@ export class FlipkartCheckoutBot {
       },
     });
 
-    // Mandatory constraint checks
     if (cartTotal > Number(run.totalPrice)) {
       await this.callbacks.onStatusChange(OrderRunStatus.ConstraintFailed, {
         reason: 'PRICE_EXCEEDED',
@@ -3317,8 +3784,14 @@ export class FlipkartCheckoutBot {
     return null;
   }
 
+  /** Legacy PDP quantity stepper — cart Qty→more→APPLY is preferred (see setCartItemQuantity). */
   private async setProductQuantity(quantity: number): Promise<void> {
     if (quantity <= 1) return;
+    // Prefer cart flow when already on viewcart
+    if (/viewcart/i.test(this.page?.url() ?? '')) {
+      await this.setCartItemQuantity(quantity);
+      return;
+    }
     const page = this.page!;
 
     const qtySelectors = [
