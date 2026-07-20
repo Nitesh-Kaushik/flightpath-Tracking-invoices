@@ -3,7 +3,8 @@
 **Audience:** new joiners (Ritik, Vishal, Garima, Nitesh, future hires)  
 **Windows scripts:** `team\README.txt`  
 **Full process:** [TEAM_WORKFLOW.md](./TEAM_WORKFLOW.md)  
-**Lead integrate-after-team-PR:** [TEAM_UPDATE_FLOW.md](./TEAM_UPDATE_FLOW.md)
+**Lead integrate-after-team-PR:** [TEAM_UPDATE_FLOW.md](./TEAM_UPDATE_FLOW.md)  
+**Layman system map (DB, APIs, deps):** [CURRENT_SYSTEM_OVERVIEW.md](./CURRENT_SYSTEM_OVERVIEW.md)
 
 ---
 

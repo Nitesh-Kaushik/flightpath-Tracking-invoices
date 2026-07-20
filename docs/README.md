@@ -2,6 +2,9 @@
 
 > Enterprise Multi-Tenant Procurement & Order Automation Platform
 
+**Start here (layman — structure, DB, APIs, deps, merits/demerits):**  
+[CURRENT_SYSTEM_OVERVIEW.md](./CURRENT_SYSTEM_OVERVIEW.md)
+
 ---
 
 ## Overview
