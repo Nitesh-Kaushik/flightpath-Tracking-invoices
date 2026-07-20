@@ -63,7 +63,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loadUser = useCallback(async () => {
     try {
       const cached = localStorage.getItem('user');
-      if (cached) setUser(JSON.parse(cached));
+      if (cached) {
+        try {
+          setUser(JSON.parse(cached) as AuthUser);
+          // Show shell immediately while we re-validate the session
+          setLoading(false);
+        } catch {
+          /* ignore bad cache */
+        }
+      }
       const restored = await restoreSession();
       if (restored) {
         setUser(restored.user as AuthUser);
@@ -85,22 +93,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (PUBLIC_PATHS.includes(pathname)) {
+      let cancelled = false;
       (async () => {
         setLoading(true);
         const restored = await restoreSession();
+        if (cancelled) return;
         if (restored) {
           setUser(restored.user as AuthUser);
           if (restored.accessToken && restored.refreshToken) {
             setTokens(restored.accessToken, restored.refreshToken);
           }
+          setLoading(false);
           router.replace('/');
           return;
         }
         setLoading(false);
       })();
-      return;
+      return () => {
+        cancelled = true;
+      };
     }
-    loadUser();
+    void loadUser();
   }, [pathname, loadUser, router]);
 
   useEffect(() => {

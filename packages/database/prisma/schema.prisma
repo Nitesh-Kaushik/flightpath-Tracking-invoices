@@ -379,6 +379,8 @@ model TrackingEntry {
   @@index([flipkartOrderId])
   @@index([source])
   @@index([ownerId])
+  @@index([ownerId, updatedAt])
+  @@index([ownerId, capturedAt])
 }
 
 enum TrackingSyncStatus {

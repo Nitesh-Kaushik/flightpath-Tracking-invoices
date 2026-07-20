@@ -17,6 +17,7 @@ import { isOtpPlatformConfigured } from './otp-platform-client';
 import { isInstamailWebmailConfigured } from './instamail-otp-client';
 import { decryptAccountPassword } from './crypto';
 import { bankOfferSessionManager, type BankOfferOption } from './bank-offer-session-manager';
+import { resolveChromeExecutable } from './chrome-path';
 import {
   isDemoAtProductPage,
   runProductPageDemoRecording,
@@ -405,6 +406,13 @@ export class FlipkartCheckoutBot {
       // Strict poll only — NO URL redirect shortcut (caused skipping OTP)
       const pollLogin = setInterval(async () => {
         try {
+          const dbOtp = await otpSessionManager.readResolvedOtp(sessionId);
+          if (dbOtp) {
+            console.log('[checkout-bot] OTP received from DB (manual / webhook) — filling automatically');
+            otpSessionManager.stopAllPolls(sessionId);
+            finish(dbOtp);
+            return;
+          }
           if (await this.isAwaitingOtp()) return;
           if (await this.verifyLoggedInViaAccountPage()) {
             console.log('[checkout-bot] Manual OTP login verified via account page');
@@ -413,7 +421,7 @@ export class FlipkartCheckoutBot {
         } catch {
           // page may be navigating
         }
-      }, 2000);
+      }, 1500);
 
       const cleanup = () => {
         clearTimeout(timer);
@@ -501,22 +509,7 @@ export class FlipkartCheckoutBot {
   }
 
   private getChromePath(): string | undefined {
-    const env = process.env.CHROME_EXECUTABLE_PATH;
-    if (env) return env;
-    const candidates = [
-      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-      '/usr/bin/google-chrome',
-      '/usr/bin/chromium-browser',
-    ];
-    return candidates.find((p) => {
-      try {
-        const fs = require('node:fs');
-        return fs.existsSync(p);
-      } catch {
-        return false;
-      }
-    });
+    return resolveChromeExecutable();
   }
 
   private buildContextOptions(

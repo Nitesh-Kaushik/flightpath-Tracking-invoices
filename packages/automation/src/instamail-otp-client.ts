@@ -1,6 +1,6 @@
-import fs from 'node:fs';
 import { chromium, type Browser, type Page } from 'playwright';
 import { extractOtpFromSms } from './otp-session-manager';
+import { resolveChromeExecutable } from './chrome-path';
 
 const DEFAULT_WEBMAIL_URL = 'https://s784.bom1.mysecurecloudhost.com:2096/';
 
@@ -14,21 +14,7 @@ export function isInstamailWebmailConfigured(): boolean {
 }
 
 function getChromePath(): string | undefined {
-  const env = process.env.CHROME_EXECUTABLE_PATH;
-  if (env) return env;
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium-browser',
-  ];
-  return candidates.find((p) => {
-    try {
-      return fs.existsSync(p);
-    } catch {
-      return false;
-    }
-  });
+  return resolveChromeExecutable();
 }
 
 function sleep(ms: number): Promise<void> {

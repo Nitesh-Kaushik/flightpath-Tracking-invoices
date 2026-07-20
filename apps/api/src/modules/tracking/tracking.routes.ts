@@ -17,3 +17,4 @@ trackingRoutes.get('/sync/:id/otp/pending', requirePermission('tracking'), track
 trackingRoutes.post('/sync/:id/otp/manual', requirePermission('tracking'), trackingController.submitManualOtp);
 trackingRoutes.post('/sync/cancel-all', requirePermission('tracking'), trackingController.cancelAllSync);
 trackingRoutes.post('/sync/:id/cancel', requirePermission('tracking'), trackingController.cancelSync);
+trackingRoutes.delete('/sync/:id', requirePermission('tracking'), trackingController.deleteSync);

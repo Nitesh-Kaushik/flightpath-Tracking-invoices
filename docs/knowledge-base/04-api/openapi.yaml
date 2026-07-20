@@ -173,8 +173,46 @@ paths:
   /tracking/merged:
     get:
       tags: [tracking]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 10, maximum: 200, default: 50 }
       responses:
-        '200': { description: Tracking entries }
+        '200':
+          description: Paginated tracking entries ({ items, total, page, pageSize, totalPages })
+  /tracking/recent:
+    get:
+      tags: [tracking]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 10, maximum: 200, default: 50 }
+      responses:
+        '200':
+          description: Paginated Internal tracking entries
+  /tracking/fast:
+    get:
+      tags: [tracking]
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 10, maximum: 200, default: 50 }
+      responses:
+        '200':
+          description: Paginated FastTrack tracking entries
+    post:
+      tags: [tracking]
+      responses:
+        '201': { description: Fast-track entry created }
   /tracking/{id}/return-refund:
     patch:
       tags: [tracking]

@@ -6,10 +6,13 @@ Consolidate order tracking from automation and manual fast-track entry; manage r
 ## APIs
 | Method | Path |
 |--------|------|
-| GET | `/api/tracking/recent`, `/fast`, `/merged` |
+| GET | `/api/tracking/recent`, `/fast`, `/merged` — paginated (`page`, `pageSize`, max 200) |
 | POST | `/api/tracking/fast` |
 | GET | `/api/tracking/export` |
 | PATCH | `/api/tracking/:id/return-refund` |
+| POST | `/api/tracking/sync` — account + period → Chrome login + Instamail OTP + scrape |
+| GET | `/api/tracking/sync` |
+| POST | `/api/tracking/sync/:id/cancel`, `/sync/cancel-all` |
 
 ## Database
 `TrackingEntry` — `ReturnStatus`, `RefundStatus`, `returnNotes`
@@ -24,8 +27,10 @@ Includes return/refund fields in master XLSX report
 
 ## Business rules
 - FastTrack manual add by Flipkart order ID
-- Merged view combines sources
+- Merged view combines sources (paginated)
 - Members scoped by ownerId
+- Sync Run: Chrome login + Instamail/SMS/manual OTP (DB-polled across API↔worker) + period scrape → TrackingEntry
 
 ## Testing
 PATCH return/refund → verify export contains new values
+Tracking Run → Submit OTP on page while Chrome waits → login continues

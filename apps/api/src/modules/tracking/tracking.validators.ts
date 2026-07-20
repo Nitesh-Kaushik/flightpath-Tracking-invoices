@@ -20,3 +20,8 @@ export const ReturnRefundSchema = z.object({
   refundStatus: z.nativeEnum(RefundStatus).optional(),
   returnNotes: z.string().optional().nullable(),
 });
+
+export const TrackingListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(10).max(200).default(50),
+}).passthrough();

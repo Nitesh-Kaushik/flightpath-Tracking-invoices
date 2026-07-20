@@ -32,6 +32,7 @@ import { otpSessionManager } from './otp-session-manager';
 import { isOtpPlatformConfigured } from './otp-platform-client';
 import { isInstamailWebmailConfigured } from './instamail-otp-client';
 import { decryptAccountPassword } from './crypto';
+import { requireChromeExecutable } from './chrome-path';
 
 chromium.use(StealthPlugin());
 
@@ -67,10 +68,19 @@ interface OrderRow {
   text: string;
   /** Order id if already present in the href. */
   orderId: string | null;
+  /** Flipkart item_id from order_details URL — distinguishes line items in one order. */
+  itemId: string | null;
+  /** Flipkart unit_id from order_details URL. */
+  unitId: string | null;
+  /** Stable key for one line item (order + item/unit), not order alone. */
+  lineKey: string;
 }
 
 interface ScrapedOrder {
   orderId: string;
+  itemId: string | null;
+  unitId: string | null;
+  lineKey: string;
   productName: string;
   quantity: number | null;
   amount: number | null;
@@ -80,6 +90,9 @@ interface ScrapedOrder {
   orderPlacedDate: Date | null;
   deliveredDate: Date | null;
   orderDetailUrl: string;
+  pinCode: string | null;
+  gstNumber: string | null;
+  deliveryOtp: string | null;
 }
 
 /** Flipkart order IDs are "OD" + 18 alphanumeric chars = 20 chars total. */
@@ -92,16 +105,33 @@ const JUNK_PRODUCT_NAME =
   /^(offer zone?|security|help|orders?|home|login|track order|logout|my account|filters?|search|cart|become a seller|more|electronics|appliances|grocery|fashion|flipkart|account)$/i;
 
 const COURIER_REGEX =
-  /((?:Ekart|eKart)\s+Logistics|[A-Za-z][A-Za-z\s]{1,30}(?:Logistics|Courier|Express|Xpressbees|Delhivery|Ecom Express|Bluedart|Blue Dart|DTDC|Shadowfax|Shreemaruti))\s*[-–]\s*([A-Z0-9]{6,25})/i;
+  /((?:Ekart|eKart)\s+Logistics|[A-Za-z][A-Za-z\s]{1,30}(?:Logistics|Courier|Express|Xpressbees|Delhivery|Ecom Express|Bluedart|Blue Dart|DTDC|Shadowfax|Shreemaruti))\s*[-–:]\s*([A-Z0-9]{6,30})/i;
+/** Explicit tracking / AWB labels on Flipkart order pages. */
+const TRACKING_ID_LABEL_REGEX =
+  /(?:Tracking\s*(?:ID|Id|No\.?|Number)|AWB(?:\s*(?:No\.?|Number))?|Consignment\s*(?:No\.?|Number)?|Shipment\s*(?:ID|No\.?))\s*[:\-–]?\s*([A-Z0-9]{6,30})/i;
 
 /** Timeline headings inside "See All Updates" modal (latest = last match). */
 const TIMELINE_STATUS_REGEX =
-  /((?:Delivered|Out\s+For\s+Delivery|Shipped|Order\s+Confirmed|Order\s+Received)[^\n]{0,60})/gi;
+  /((?:Delivered|Out\s+For\s+Delivery|Arriving|Expected\s+by|Delivery\s+by|Shipped|Packed|Ready\s+for\s+[Dd]ispatch|Order\s+Confirmed|Order\s+Received|Cancelled|Returned)[^\n]{0,60})/gi;
 
-const QUANTITY_REGEX = /Qty\s*[:\-]?\s*(\d+)|Quantity\s*[:\-]?\s*(\d+)/i;
+const QUANTITY_REGEX =
+  /(?:Qty|Quantity)\s*[:\-x×]?\s*(\d+)|(?:^|\s)[x×]\s*(\d+)(?:\s|$)|(\d+)\s*(?:Qty|Quantity)\b|Items?\s*[:\-]?\s*(\d+)/i;
 const AMOUNT_REGEX =
-  /(?:Total\s*amount|Order\s*Total|Amount\s*Paid|Special\s*price)\s*[:\-]?\s*₹\s*([\d,]+(?:\.\d+)?)/i;
-const PAYMENT_MODE_REGEX = /(Cash on Delivery|COD|Prepaid|Credit Card|Debit Card|UPI|Net ?Banking|Wallet)/i;
+  /(?:Total\s*amount|Order\s*Total|Amount\s*Paid|Total\s*Paid|Paid\s*Amount|Special\s*price|Grand\s*Total|Payable\s*Amount)\s*[:\-]?\s*₹\s*([\d,]+(?:\.\d+)?)/i;
+const PAYMENT_MODE_REGEX =
+  /(Cash on Delivery|COD|Prepaid|Credit Card|Debit Card|UPI|PhonePe|Google Pay|GPay|Paytm|Net ?Banking|Wallet|Gift\s*Card|Flipkart\s*Pay\s*Later|EMI|Card)/i;
+const WEAK_PRODUCT_LINE =
+  /^(color|size|seller|qty|quantity|offer|delivery|ordered|delivered|cancelled|status)\s*:/i;
+/** Indian GSTIN (15 chars). */
+const GSTIN_REGEX = /\b(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9])\b/i;
+/** 6-digit PIN near delivery / address labels. */
+const PINCODE_REGEX =
+  /(?:Pin\s*code|Pincode|PIN\s*code|Delivery\s*(?:to|at|pincode)|Deliver\s+to|Shipping(?:\s+address)?|Delivered\s+to)\s*[:\-]?\s*[^\d]{0,40}?(\d{6})\b/i;
+const PINCODE_ADDRESS_TAIL_REGEX = /(?:^|[\s,\-–])([1-9]\d{5})\b(?=\s*(?:Phone|Mobile|Ph\.|GST|Payment|Order|India|$))/im;
+const DELIVERY_OTP_REGEX =
+  /(?:Delivery\s*(?:Verification|OTP|PIN|Code)|OTP\s*for\s*delivery|Verification\s*(?:PIN|code))\s*[:\-]?\s*(\d{4,6})\b/i;
+/** Stop status text before Flipkart chrome that often concatenates into the same line. */
+const STATUS_TRAILING_JUNK = /\s*(?:GST|Payment|Invoice|Seller|Qty|Color|Size|Download|Rate|Return|Help|Track|Order\s*ID|₹).*$/i;
 const LOGIN_URL_REGEX = /\/login(\/|$|\?)/i;
 /** Flipkart My Orders list — used after login and for scraping. */
 const ORDERS_LIST_URL = 'https://www.flipkart.com/account/orders?link=home_orders';
@@ -116,25 +146,6 @@ export class FlipkartTrackingSyncBot {
   private page: Page | null = null;
 
   constructor(private readonly callbacks: TrackingSyncCallbacks) {}
-
-  private getChromePath(): string | undefined {
-    const env = process.env.CHROME_EXECUTABLE_PATH;
-    if (env) return env;
-    const candidates = [
-      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-      '/usr/bin/google-chrome',
-      '/usr/bin/chromium-browser',
-    ];
-    const fs = require('node:fs');
-    return candidates.find((p) => {
-      try {
-        return fs.existsSync(p);
-      } catch {
-        return false;
-      }
-    });
-  }
 
   private buildContextOptions(
     proxyUrl?: string | null,
@@ -170,9 +181,14 @@ export class FlipkartTrackingSyncBot {
   }
 
   async launch(proxyUrl?: string | null): Promise<void> {
+    const executablePath = requireChromeExecutable();
+    // Tracking sync opens a visible Chrome window (OTP + scrape). Opt into
+    // headless only with TRACKING_SYNC_HEADLESS=true.
+    const headless = process.env.TRACKING_SYNC_HEADLESS === 'true';
+    console.log(`[tracking-sync] Launching Chrome headless=${headless} path=${executablePath}`);
     this.browser = await chromium.launch({
-      headless: process.env.HEADLESS !== 'false',
-      executablePath: this.getChromePath(),
+      headless,
+      executablePath,
       args: [
         '--disable-blink-features=AutomationControlled',
         '--no-sandbox',
@@ -572,6 +588,14 @@ export class FlipkartTrackingSyncBot {
             fail(new TrackingSyncCancelledError());
             return;
           }
+          // Cross-process: OTP submitted on Tracking page is stored in DB by the API.
+          const dbOtp = await otpSessionManager.readResolvedOtp(sessionId);
+          if (dbOtp) {
+            console.log('[tracking-sync] OTP received from DB (manual / webhook) — filling automatically');
+            otpSessionManager.stopAllPolls(sessionId);
+            finish(dbOtp);
+            return;
+          }
           if (await this.isAwaitingOtp()) return;
           if (await this.verifyLoggedInViaAccountPage()) {
             console.log('[tracking-sync] Manual OTP login verified via account page');
@@ -580,7 +604,7 @@ export class FlipkartTrackingSyncBot {
         } catch {
           /* page may be navigating */
         }
-      }, 2000);
+      }, 1500);
 
       const cleanup = () => {
         clearTimeout(timer);
@@ -753,15 +777,39 @@ export class FlipkartTrackingSyncBot {
   }
 
   /**
+   * Scroll My Orders so Flipkart lazy-loads older cards (last 3 months often needs this).
+   */
+  private async loadMoreOrdersOnList(): Promise<void> {
+    const page = this.page!;
+    let prevCount = 0;
+    for (let i = 0; i < 8; i++) {
+      const count = await page.locator('a[href*="order_details"], a[href*="order_id="]').count().catch(() => 0);
+      if (count > 0 && count === prevCount && i > 1) break;
+      prevCount = count;
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight)).catch(() => {});
+      await page.waitForTimeout(700);
+      const loadMore = page
+        .locator('text=/^(Load more|Show more|View more)$/i')
+        .or(page.getByRole('button', { name: /load more|show more|view more/i }))
+        .first();
+      if (await loadMore.isVisible({ timeout: 400 }).catch(() => false)) {
+        await loadMore.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(800);
+      }
+    }
+    await page.evaluate(() => window.scrollTo(0, 0)).catch(() => {});
+    await page.waitForTimeout(300);
+  }
+
+  /**
    * Collect My Orders cards accurately.
    * Prefer real `order_details?order_id=` links inside the main list (never header/nav).
-   * Fallback: status cards ("Delivered on…") → nearest product link.
+   * Keep every item_id/unit_id row — same OD… with similar products must not collapse.
    * Returns stable hrefs so the sync loop can `goto` each order (no fuzzy clicks).
    */
   private async collectOrderRows(): Promise<OrderRow[]> {
     const page = this.page!;
     await page.waitForSelector('body', { timeout: 10000 }).catch(() => {});
-    // Give the list a short moment to hydrate order cards
     await page.waitForTimeout(600);
 
     let rows = await page.evaluate(() => {
@@ -791,9 +839,17 @@ export class FlipkartTrackingSyncBot {
         }
       };
 
-      const orderIdFromHref = (href: string): string | null => {
-        const m = href.match(/[?&]order_id=([A-Za-z0-9]+)/i);
-        return m ? m[1].toUpperCase() : null;
+      const parseIds = (href: string) => {
+        try {
+          const u = new URL(href, location.origin);
+          const orderId = (u.searchParams.get('order_id') || '').toUpperCase() || null;
+          const itemId = u.searchParams.get('item_id');
+          const unitId = u.searchParams.get('unit_id');
+          const lineKey = [orderId, itemId, unitId].filter(Boolean).join('|') || href;
+          return { orderId: orderId && /^OD[A-Z0-9]{18}$/i.test(orderId) ? orderId : orderId, itemId, unitId, lineKey };
+        } catch {
+          return { orderId: null as string | null, itemId: null as string | null, unitId: null as string | null, lineKey: href };
+        }
       };
 
       const productTextFrom = (el: Element): string => {
@@ -807,20 +863,31 @@ export class FlipkartTrackingSyncBot {
       };
 
       const seen = new Set<string>();
-      const out: { href: string; text: string; orderId: string | null }[] = [];
+      const out: {
+        href: string;
+        text: string;
+        orderId: string | null;
+        itemId: string | null;
+        unitId: string | null;
+        lineKey: string;
+      }[] = [];
 
       const push = (hrefRaw: string, text: string) => {
         const href = abs(hrefRaw);
         if (!/order_details|order_id=/i.test(href)) return;
-        const orderId = orderIdFromHref(href);
-        const key = orderId ?? href;
-        if (seen.has(key)) return;
-        seen.add(key);
+        const ids = parseIds(href);
+        // Dedupe by full line item (order+item+unit), NOT order alone
+        if (seen.has(ids.lineKey) || seen.has(href)) return;
+        seen.add(ids.lineKey);
+        seen.add(href);
         const clean = norm(text).slice(0, 160);
         out.push({
           href,
-          text: clean && !JUNK.test(clean) ? clean : orderId ?? 'Order',
-          orderId,
+          text: clean && !JUNK.test(clean) ? clean : ids.orderId ?? 'Order',
+          orderId: ids.orderId,
+          itemId: ids.itemId,
+          unitId: ids.unitId,
+          lineKey: ids.lineKey,
         });
       };
 
@@ -849,7 +916,6 @@ export class FlipkartTrackingSyncBot {
       return out;
     });
 
-    // Playwright fallback: order_details links only (scoped, never global nav)
     if (rows.length === 0) {
       console.warn('[tracking-sync] DOM evaluate found 0 order_details links — trying Playwright locator fallback');
       const links = page.locator('a[href*="order_details"], a[href*="order_id="]');
@@ -865,19 +931,26 @@ export class FlipkartTrackingSyncBot {
         } catch {
           /* keep */
         }
-        const orderId = this.extractOrderId(absolute);
-        const key = orderId ?? absolute;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        const text = ((await links.nth(i).innerText().catch(() => '')) || orderId || 'Order')
+        const ids = this.parseOrderDetailIds(absolute);
+        if (seen.has(ids.lineKey)) continue;
+        seen.add(ids.lineKey);
+        const text = ((await links.nth(i).innerText().catch(() => '')) || ids.orderId || 'Order')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 160);
-        fallback.push({ href: absolute, text, orderId });
+        fallback.push({
+          href: absolute,
+          text,
+          orderId: ids.orderId,
+          itemId: ids.itemId,
+          unitId: ids.unitId,
+          lineKey: ids.lineKey,
+        });
       }
       rows = fallback;
     }
 
+    console.log(`[tracking-sync] Collected ${rows.length} order line(s) from My Orders (item-aware)`);
     return rows;
   }
 
@@ -907,15 +980,43 @@ export class FlipkartTrackingSyncBot {
   }
 
   private extractOrderId(source: string): string | null {
+    return this.parseOrderDetailIds(source).orderId;
+  }
+
+  /** Parse Flipkart order_details query — one Flipkart order can have many item/unit rows. */
+  private parseOrderDetailIds(source: string): {
+    orderId: string | null;
+    itemId: string | null;
+    unitId: string | null;
+    lineKey: string;
+  } {
+    let orderId: string | null = null;
+    let itemId: string | null = null;
+    let unitId: string | null = null;
     try {
-      const u = new URL(source);
-      const fromQuery = u.searchParams.get('order_id');
-      if (fromQuery && ORDER_ID_REGEX.test(fromQuery)) return fromQuery.toUpperCase();
+      const u = new URL(source, 'https://www.flipkart.com');
+      const oid = u.searchParams.get('order_id');
+      if (oid && ORDER_ID_REGEX.test(oid)) orderId = oid.toUpperCase();
+      itemId = u.searchParams.get('item_id');
+      unitId = u.searchParams.get('unit_id');
     } catch {
       /* not a URL */
     }
-    const m = source.match(ORDER_ID_REGEX);
-    return m ? m[0].toUpperCase() : null;
+    if (!orderId) {
+      const m = source.match(ORDER_ID_REGEX);
+      orderId = m ? m[0].toUpperCase() : null;
+    }
+    const lineKey = [orderId, itemId, unitId].filter(Boolean).join('|') || source;
+    return { orderId, itemId, unitId, lineKey };
+  }
+
+  private buildTrackingEntryId(accountId: string, data: Pick<ScrapedOrder, 'orderId' | 'itemId' | 'unitId' | 'lineKey'>): string {
+    // MUST include unit_id when present — same item_id with different units was overwriting rows
+    // (22 scraped → only ~8 persisted). Prefer full lineKey = order|item|unit.
+    const fromKey = (data.lineKey || '').replace(/\|/g, '-');
+    const parts = [data.itemId, data.unitId].filter(Boolean).join('-');
+    const suffix = fromKey || parts || data.orderId;
+    return `${accountId}-${suffix}`.slice(0, 190);
   }
 
   private async extractProductName(fallback: string): Promise<string> {
@@ -926,6 +1027,7 @@ export class FlipkartTrackingSyncBot {
         const norm = (s: string) => s.replace(/\s+/g, ' ').trim();
         const JUNK =
           /^(offer zone?|security|help|orders?|home|login|track order|logout|my account|filters?|search|cart|become a seller|more|electronics|appliances|grocery|fashion|flipkart|account|delivered|cancelled)$/i;
+        const WEAK = /^(color|size|seller|qty|quantity|offer|delivery|ordered|delivered|cancelled|status)\s*:/i;
 
         // Best signal: text immediately above "Seller:" / "Color:"
         const body = document.body?.innerText ?? '';
@@ -940,6 +1042,7 @@ export class FlipkartTrackingSyncBot {
                 l.length >= 12 &&
                 l.length <= 220 &&
                 !JUNK.test(l) &&
+                !WEAK.test(l) &&
                 !/^Home\b/i.test(l) &&
                 !/^My Account/i.test(l) &&
                 !/^My Orders/i.test(l) &&
@@ -954,15 +1057,17 @@ export class FlipkartTrackingSyncBot {
         const candidates: string[] = [];
         for (const el of document.querySelectorAll('h1, h2, [class*="title"], [class*="Title"]')) {
           const t = norm(el.textContent ?? '');
-          if (t.length >= 12 && t.length <= 220 && !JUNK.test(t)) candidates.push(t);
+          if (t.length >= 12 && t.length <= 220 && !JUNK.test(t) && !WEAK.test(t)) candidates.push(t);
         }
         candidates.sort((a, b) => b.length - a.length);
         return candidates[0]?.slice(0, 200) ?? '';
       })
       .catch(() => '');
 
-    if (fromDom && !JUNK_PRODUCT_NAME.test(fromDom)) return fromDom;
-    if (fallback && !JUNK_PRODUCT_NAME.test(fallback)) return fallback.slice(0, 200);
+    const cleanFallback =
+      fallback && !JUNK_PRODUCT_NAME.test(fallback) && !WEAK_PRODUCT_LINE.test(fallback) ? fallback.slice(0, 200) : '';
+    if (fromDom && !JUNK_PRODUCT_NAME.test(fromDom) && !WEAK_PRODUCT_LINE.test(fromDom)) return fromDom;
+    if (cleanFallback) return cleanFallback;
     return fromDom || fallback.slice(0, 200) || 'Unknown product';
   }
 
@@ -986,22 +1091,57 @@ export class FlipkartTrackingSyncBot {
 
   private extractQuantity(bodyText: string): number | null {
     const m = bodyText.match(QUANTITY_REGEX);
-    const raw = m?.[1] ?? m?.[2];
-    return raw ? parseInt(raw, 10) : null;
+    const raw = m?.[1] ?? m?.[2] ?? m?.[3] ?? m?.[4];
+    if (!raw) return null;
+    const n = parseInt(raw, 10);
+    return Number.isFinite(n) && n > 0 && n < 10_000 ? n : null;
+  }
+
+  /** Parse courier / AWB / tracking id from free text carefully (avoid order IDs). */
+  private parseTrackingLabel(text: string): string | null {
+    if (!text) return null;
+    const labelled = text.match(TRACKING_ID_LABEL_REGEX);
+    if (labelled?.[1] && !/^OD/i.test(labelled[1])) {
+      return labelled[1].toUpperCase();
+    }
+    const courier = text.match(COURIER_REGEX);
+    if (courier) {
+      const name = courier[1].replace(/\s+/g, ' ').trim();
+      const code = courier[2].trim().toUpperCase();
+      if (!/^OD/i.test(code)) return `${name} - ${code}`;
+    }
+    // Bare Flipkart/Ekart style codes near "track"
+    const nearTrack = text.match(
+      /(?:track|courier|logistics|awb)[^\n]{0,40}?\b((?:FMPP|FMPC|FK|EK|SF|DL|XP)[A-Z0-9]{6,20})\b/i,
+    );
+    if (nearTrack?.[1]) return nearTrack[1].toUpperCase();
+    return null;
   }
 
   private extractAmount(bodyText: string): number | null {
     const m = bodyText.match(AMOUNT_REGEX);
     if (m) return parseFloat(m[1].replace(/,/g, ''));
     // Price next to product on detail page is usually the paid amount (not listing MRP)
-    const nearProduct = bodyText.match(/(?:Seller\s*:|Color\s*:)[\s\S]{0,80}?₹\s*([\d,]+(?:\.\d+)?)/i);
+    const nearProduct = bodyText.match(/(?:Seller\s*:|Color\s*:)[\s\S]{0,120}?₹\s*([\d,]+(?:\.\d+)?)/i);
     if (nearProduct) return parseFloat(nearProduct[1].replace(/,/g, ''));
+    // Last resort: first substantial ₹ amount on the page (skip tiny fees)
+    const all = [...bodyText.matchAll(/₹\s*([\d,]+(?:\.\d+)?)/g)]
+      .map((x) => parseFloat(x[1].replace(/,/g, '')))
+      .filter((n) => Number.isFinite(n) && n >= 1);
+    if (all.length) {
+      // Prefer the largest labelled-looking amount (often order total)
+      return Math.max(...all);
+    }
     return null;
   }
 
   private extractPaymentMode(bodyText: string): string | null {
     const m = bodyText.match(PAYMENT_MODE_REGEX);
-    return m ? m[1] : null;
+    if (!m) return null;
+    const raw = m[1].replace(/\s+/g, ' ').trim();
+    if (/^COD$/i.test(raw)) return 'Cash on Delivery';
+    if (/^GPay$/i.test(raw)) return 'Google Pay';
+    return raw;
   }
 
   /**
@@ -1047,25 +1187,30 @@ export class FlipkartTrackingSyncBot {
           document.querySelector('[class*="modal"]') ||
           document.querySelector('[class*="Modal"]');
         if (dialog) return norm((dialog as HTMLElement).innerText ?? '');
-        // Heuristic: largest on-screen panel that mentions Logistics / Delivered
+        // Heuristic: largest on-screen panel that mentions Logistics / Delivered / Tracking
         let best = '';
         for (const el of document.querySelectorAll('div')) {
           const t = (el as HTMLElement).innerText ?? '';
-          if (t.length < 80 || t.length > 8000) continue;
-          if (!/(Logistics|Courier|Delivered|Out For Delivery)/i.test(t)) continue;
+          if (t.length < 40 || t.length > 8000) continue;
+          if (!/(Logistics|Courier|Delivered|Out For Delivery|Tracking\s*ID|AWB|Ekart|eKart)/i.test(t)) continue;
           if (t.length > best.length) best = t;
         }
         return best || norm(document.body?.innerText ?? '');
       })
       .catch(() => '');
 
-    const courier = modalText.match(COURIER_REGEX);
-    const trackingLabel = courier ? `${courier[1].replace(/\s+/g, ' ').trim()} - ${courier[2].trim()}` : null;
+    // Prefer labelled Tracking ID / AWB, then "Courier - CODE"
+    let trackingLabel = this.parseTrackingLabel(modalText);
+    if (!trackingLabel) {
+      const bodyText = await page.locator('body').innerText().catch(() => '');
+      trackingLabel = this.parseTrackingLabel(bodyText);
+    }
 
     const timeline = [...modalText.matchAll(TIMELINE_STATUS_REGEX)].map((m) => m[1].replace(/\s+/g, ' ').trim());
-    // Prefer Delivered if present; else last timeline heading
+    // Prefer Cancelled, then Delivered, else last timeline heading
+    const cancelledLine = [...timeline].reverse().find((t) => /^Cancelled\b/i.test(t));
     const deliveredLine = [...timeline].reverse().find((t) => /^Delivered\b/i.test(t));
-    const lastUpdate = deliveredLine ?? timeline[timeline.length - 1] ?? null;
+    const lastUpdate = cancelledLine ?? deliveredLine ?? timeline[timeline.length - 1] ?? null;
 
     const deliveredDate = lastUpdate && /^Delivered\b/i.test(lastUpdate) ? this.parseOrderDate(lastUpdate) : null;
 
@@ -1079,18 +1224,112 @@ export class FlipkartTrackingSyncBot {
     return { trackingLabel, lastUpdate, deliveredDate };
   }
 
+  private sanitizeDeliveryStatus(raw: string): string {
+    let s = raw.replace(/\s+/g, ' ').trim();
+    s = s.replace(STATUS_TRAILING_JUNK, '').trim();
+    // Flipkart uses both "19 Jun" and "Jun 19" / "Jun 19, 2026"
+    const datePart =
+      '(?:(?:[A-Za-z]{3},?\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}(?:\\.?,?\\s*\'?\\d{2,4})?|[A-Za-z]{3,9}\\s+\\d{1,2}(?:,?\\s*\'?\\d{2,4})?)';
+    const delivered = s.match(new RegExp(`^(Delivered(?:\\s+on\\s+${datePart})?)`, 'i'));
+    if (delivered) return delivered[1].trim().slice(0, 80);
+    const cancelled = s.match(new RegExp(`^(Cancelled(?:\\s+on\\s+${datePart})?)`, 'i'));
+    if (cancelled) return cancelled[1].trim().slice(0, 80);
+    if (/^Cancelled\b/i.test(s)) return 'Cancelled';
+    return s.slice(0, 80);
+  }
+
+  private extractPinCode(bodyText: string): string | null {
+    const labelled = bodyText.match(PINCODE_REGEX);
+    if (labelled?.[1]) return labelled[1];
+    const tail = bodyText.match(PINCODE_ADDRESS_TAIL_REGEX);
+    if (tail?.[1]) return tail[1];
+    // City ST 560001 or City - 560001
+    const cityPin = bodyText.match(/\b[A-Za-z][A-Za-z\s]{2,40}[\s\-–]+([1-9]\d{5})\b/);
+    return cityPin?.[1] ?? null;
+  }
+
+  private extractGstNumber(bodyText: string): string | null {
+    const labelled = bodyText.match(/(?:GSTIN|GST\s*(?:No|Number|#)?)\s*[:\-]?\s*([0-9A-Z]{15})/i);
+    if (labelled?.[1] && GSTIN_REGEX.test(labelled[1])) return labelled[1].toUpperCase();
+    const m = bodyText.match(GSTIN_REGEX);
+    return m ? m[1].toUpperCase() : null;
+  }
+
+  /** Prefer structured address / GST blocks on the detail page over body regex alone. */
+  private async extractAddressGstFromDom(): Promise<{ pinCode: string | null; gstNumber: string | null }> {
+    const page = this.page!;
+    return page
+      .evaluate(() => {
+        const text = document.body?.innerText ?? '';
+        const gst =
+          text.match(/(?:GSTIN|GST\s*(?:No|Number|#)?)\s*[:\-]?\s*(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9])/i)?.[1] ??
+          text.match(/\b(\d{2}[A-Z]{5}\d{4}[A-Z][A-Z0-9]Z[A-Z0-9])\b/i)?.[1] ??
+          null;
+
+        let pin: string | null = null;
+        const addrHeading = Array.from(document.querySelectorAll('div, section, span, p')).find((el) =>
+          /^(Delivery\s*Address|Shipping\s*Address|Deliver\s*to|Delivery\s*to)$/i.test((el.textContent ?? '').trim()),
+        );
+        const addrBlock = addrHeading
+          ? ((addrHeading.parentElement?.innerText || addrHeading.nextElementSibling?.textContent || '') as string)
+          : '';
+        const pinFrom =
+          addrBlock.match(/\b([1-9]\d{5})\b/) ||
+          text.match(/(?:Pin\s*code|Pincode|PIN)\s*[:\-]?\s*([1-9]\d{5})\b/i) ||
+          text.match(/\b([1-9]\d{5})\b(?=\s*(?:Phone|Mobile|Ph\.))/i);
+        if (pinFrom) pin = pinFrom[1];
+
+        return { pinCode: pin, gstNumber: gst ? gst.toUpperCase() : null };
+      })
+      .catch(() => ({ pinCode: null, gstNumber: null }));
+  }
+
+  private extractDeliveryOtp(bodyText: string): string | null {
+    const labelled = bodyText.match(DELIVERY_OTP_REGEX);
+    if (labelled?.[1]) return labelled[1];
+    const block = bodyText.match(/Delivery\s*Verification[\s\S]{0,80}?(\d{4,6})/i);
+    if (block?.[1]) return block[1];
+    return null;
+  }
+
+  private cleanProductName(name: string): string {
+    let s = name.replace(/\s+/g, ' ').trim();
+    // "Color: MulticolorPayment…" — attribute glued to next label
+    s = s.replace(/^(Color|Size)\s*:\s*([A-Za-z0-9 /+-]+?)(?=Payment|Seller|Qty|Amount|₹|Deliver|Cancel|$)/i, (_, _k, v) =>
+      String(v).trim(),
+    );
+    s = s.replace(/(Payment|Seller|Qty|Amount|Delivered|Cancelled|GST).*$/i, '').trim();
+    if (WEAK_PRODUCT_LINE.test(s) || JUNK_PRODUCT_NAME.test(s) || s.length < 3) return 'Unknown product';
+    return s.slice(0, 200);
+  }
+
   private async extractDeliveryStatus(bodyText: string, lastUpdate: string | null): Promise<string> {
-    if (lastUpdate) return lastUpdate.slice(0, 120);
-    const m = bodyText.match(/(Delivered(?:\s+on\s+[^\n]+)?|Out for delivery|Shipped|Cancelled|Returned|Return Requested|Pending|Order Confirmed)/i);
-    return m ? m[1].replace(/\s+/g, ' ').trim() : 'Unknown';
+    // Cancelled wins over timeline "Delivered" leftovers / Unknown
+    if (/\bOrder\s+Cancelled\b|\bCancelled\b/i.test(bodyText) || /\bCancelled\b/i.test(lastUpdate ?? '')) {
+      const onDate = bodyText.match(/Cancelled(?:\s+on)?\s*[:\-]?\s*([A-Za-z0-9,'\s]{3,40})/i);
+      if (onDate?.[1] && !/GST|Payment|Seller/i.test(onDate[1])) {
+        return this.sanitizeDeliveryStatus(`Cancelled on ${onDate[1].trim()}`);
+      }
+      return 'Cancelled';
+    }
+
+    if (lastUpdate) return this.sanitizeDeliveryStatus(lastUpdate);
+
+    const m = bodyText.match(
+      /(Delivered(?:\s+on\s+(?:[A-Za-z]{3},?\s+)?\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]{3,9}(?:\.?,?\s*'?\d{2,4})?)?|Out\s+for\s+delivery|Arriving\s+(?:today|tomorrow)?|Expected\s+by\s+[A-Za-z0-9,'\s]{3,30}|Delivery\s+by\s+[A-Za-z0-9,'\s]{3,30}|Shipped|Packed|Ready\s+for\s+[Dd]ispatch|Returned|Return\s+Requested|Pending|Order\s+Confirmed)/i,
+    );
+    return m ? this.sanitizeDeliveryStatus(m[1]) : 'Unknown';
   }
 
   private async saveEntry(account: Account, data: ScrapedOrder): Promise<void> {
-    const id = `${account.id}-${data.orderId}`;
+    const id = this.buildTrackingEntryId(account.id, data);
+    const productName = this.cleanProductName(data.productName || 'Unknown product');
+    // Flipkart line items are almost always qty ≥ 1; default when page hides the label
+    const quantity = data.quantity != null && data.quantity > 0 ? data.quantity : 1;
     const payload = {
       flipkartOrderId: data.orderId,
-      orderItemName: data.productName || null,
-      quantity: data.quantity,
+      orderItemName: productName || null,
+      quantity,
       amount: data.amount,
       paymentMode: data.paymentMode,
       trackingId: data.trackingLabel,
@@ -1098,27 +1337,42 @@ export class FlipkartTrackingSyncBot {
       orderPlacedDate: data.orderPlacedDate,
       deliveryDate: data.deliveredDate,
       orderDetailUrl: data.orderDetailUrl,
+      pinCode: data.pinCode,
+      gstNumber: data.gstNumber,
+      deliveryOtp: data.deliveryOtp,
       accountId: account.id,
       ownerId: account.ownerId ?? undefined,
       source: 'Internal' as const,
     };
 
+    const update: Record<string, unknown> = {
+      orderDetailUrl: payload.orderDetailUrl,
+      flipkartOrderId: payload.flipkartOrderId,
+      updatedAt: new Date(),
+      quantity: payload.quantity,
+    };
+    if (payload.orderItemName && !WEAK_PRODUCT_LINE.test(payload.orderItemName) && payload.orderItemName !== 'Unknown product') {
+      update.orderItemName = payload.orderItemName;
+    }
+    if (payload.amount != null) update.amount = payload.amount;
+    if (payload.paymentMode != null) update.paymentMode = payload.paymentMode;
+    if (payload.trackingId != null && payload.trackingId.trim() !== '') {
+      update.trackingId = payload.trackingId.trim();
+    }
+    if (payload.deliveryStatus && payload.deliveryStatus !== 'Unknown') {
+      update.deliveryStatus = payload.deliveryStatus;
+    }
+    if (payload.orderPlacedDate != null) update.orderPlacedDate = payload.orderPlacedDate;
+    if (payload.deliveryDate != null) update.deliveryDate = payload.deliveryDate;
+    if (payload.pinCode != null) update.pinCode = payload.pinCode;
+    if (payload.gstNumber != null) update.gstNumber = payload.gstNumber;
+    if (payload.deliveryOtp != null) update.deliveryOtp = payload.deliveryOtp;
+
     await prisma.trackingEntry
       .upsert({
         where: { id },
         create: { id, ...payload },
-        update: {
-          orderItemName: payload.orderItemName,
-          quantity: payload.quantity,
-          amount: payload.amount,
-          paymentMode: payload.paymentMode,
-          trackingId: payload.trackingId,
-          deliveryStatus: payload.deliveryStatus,
-          orderPlacedDate: payload.orderPlacedDate,
-          deliveryDate: payload.deliveryDate,
-          orderDetailUrl: payload.orderDetailUrl,
-          updatedAt: new Date(),
-        },
+        update,
       })
       .catch(async (err) => {
         console.warn(`[tracking-sync] Upsert failed for ${id}, falling back to create:`, err);
@@ -1190,11 +1444,16 @@ export class FlipkartTrackingSyncBot {
   private async syncOrders(account: Account, cutoff: Date | null): Promise<number> {
     const page = this.page!;
     let scraped = 0;
-    const seenOrderIds = new Set<string>();
+    const seenLineKeys = new Set<string>();
 
     await this.goToOrdersList();
+    await this.loadMoreOrdersOnList();
 
-    for (let index = 0; index < MAX_ORDERS_SAFETY_CAP; index++) {
+    // Snapshot the full list once (item-aware). Re-opening cards uses this index order.
+    let rows = await this.collectOrderRows();
+    console.log(`[tracking-sync] Will walk ${rows.length} line item(s) (max ${MAX_ORDERS_SAFETY_CAP})`);
+
+    for (let index = 0; index < Math.min(rows.length, MAX_ORDERS_SAFETY_CAP); index++) {
       this.checkCancelled();
 
       // Always be on the list before opening the next card below
@@ -1205,7 +1464,12 @@ export class FlipkartTrackingSyncBot {
         await this.dismissPopups();
       }
 
-      const rows = await this.collectOrderRows();
+      // Refresh list snapshot periodically in case Flipkart reordered after navigation
+      if (index > 0 && index % 5 === 0) {
+        const refreshed = await this.collectOrderRows();
+        if (refreshed.length > rows.length) rows = refreshed;
+      }
+
       if (rows.length === 0) {
         console.log('[tracking-sync] No order cards on My Orders — stopping');
         if (scraped === 0) {
@@ -1218,28 +1482,32 @@ export class FlipkartTrackingSyncBot {
       }
 
       if (index >= rows.length) {
-        console.log(`[tracking-sync] Reached end of list (${rows.length} card(s)) — stopping`);
+        console.log(`[tracking-sync] Reached end of list (${rows.length} line item(s)) — stopping`);
         break;
       }
 
       const row = rows[index];
       console.log(
-        `[tracking-sync] List → open #${index + 1}/${rows.length}: ${row.orderId ?? ''} "${row.text.slice(0, 50)}"`,
+        `[tracking-sync] List → open #${index + 1}/${rows.length}: ${row.lineKey} "${row.text.slice(0, 50)}"`,
       );
       await this.callbacks.onProgress({
         ordersScraped: scraped,
-        message: `Opening order ${index + 1} of ${rows.length} from My Orders…`,
+        message: `Opening order line ${index + 1} of ${rows.length} from My Orders…`,
       });
 
-      const opened = await this.openOrderAtListIndex(index, row);
+      const opened = await this.openOrderDetail(row);
       if (!opened) {
-        console.warn(`[tracking-sync] Could not open list index ${index} (url=${page.url()})`);
-        await this.callbacks.onProgress({
-          ordersScraped: scraped,
-          message: `Skipped order #${index + 1} — did not land on order_details`,
-        });
-        await this.returnToOrdersList(`after failed open #${index + 1}`);
-        continue;
+        console.warn(`[tracking-sync] goto failed for ${row.href} — trying list click`);
+        const clicked = await this.openOrderAtListIndex(index, row);
+        if (!clicked) {
+          console.warn(`[tracking-sync] Could not open list index ${index} (url=${page.url()})`);
+          await this.callbacks.onProgress({
+            ordersScraped: scraped,
+            message: `Skipped order #${index + 1} — did not land on order_details`,
+          });
+          await this.returnToOrdersList(`after failed open #${index + 1}`);
+          continue;
+        }
       }
 
       this.checkCancelled();
@@ -1253,10 +1521,13 @@ export class FlipkartTrackingSyncBot {
         continue;
       }
 
-      const orderId =
-        this.extractOrderId(page.url()) ??
-        row.orderId ??
-        this.extractOrderId(await page.locator('body').innerText().catch(() => ''));
+      const urlIds = this.parseOrderDetailIds(page.url());
+      const orderId = urlIds.orderId ?? row.orderId ?? this.extractOrderId(await page.locator('body').innerText().catch(() => ''));
+      const itemId = urlIds.itemId ?? row.itemId;
+      const unitId = urlIds.unitId ?? row.unitId;
+      const lineKey = urlIds.orderId
+        ? [orderId, itemId, unitId].filter(Boolean).join('|')
+        : row.lineKey;
 
       if (!orderId) {
         console.warn(`[tracking-sync] No order_id in URL (url=${page.url()})`);
@@ -1268,9 +1539,9 @@ export class FlipkartTrackingSyncBot {
         continue;
       }
 
-      if (seenOrderIds.has(orderId)) {
-        console.log(`[tracking-sync] Already scraped ${orderId} — back to list for next card`);
-        await this.returnToOrdersList(`duplicate ${orderId}`);
+      if (seenLineKeys.has(lineKey)) {
+        console.log(`[tracking-sync] Already scraped line ${lineKey} — back to list for next card`);
+        await this.returnToOrdersList(`duplicate ${lineKey}`);
         continue;
       }
 
@@ -1292,46 +1563,80 @@ export class FlipkartTrackingSyncBot {
       }
 
       const productName = await this.extractProductName(row.text);
-      const quantity = this.extractQuantity(detailBody);
+      const quantity = this.extractQuantity(detailBody) ?? 1;
       const amount = this.extractAmount(detailBody);
       const paymentMode = this.extractPaymentMode(detailBody);
+      const fromDom = await this.extractAddressGstFromDom();
+      const pinCode = fromDom.pinCode ?? this.extractPinCode(detailBody);
+      const gstNumber = fromDom.gstNumber ?? this.extractGstNumber(detailBody);
+      const deliveryOtp = this.extractDeliveryOtp(detailBody);
       const orderDetailUrl = page.url();
 
-      const { trackingLabel, lastUpdate, deliveredDate: modalDelivered } =
-        await this.extractTrackingUpdates(orderDetailUrl);
+      // Cancelled orders: no courier/AWB — skip "See All Updates" and mark status immediately
+      const earlyCancelled = /\bOrder\s+Cancelled\b|\bCancelled\b/i.test(detailBody);
+      let trackingLabel: string | null = null;
+      let lastUpdate: string | null = null;
+      let modalDelivered: Date | null = null;
+      let bodyAfterModal = detailBody;
+      let fromDomAfter = fromDom;
 
-      const deliveredDate = modalDelivered ?? this.extractDeliveredDate(detailBody);
-      const deliveryStatus = await this.extractDeliveryStatus(detailBody, lastUpdate);
+      if (earlyCancelled) {
+        lastUpdate = 'Cancelled';
+        console.log(`[tracking-sync] ${orderId} is Cancelled — skipping tracking modal`);
+      } else {
+        const updates = await this.extractTrackingUpdates(orderDetailUrl);
+        trackingLabel = updates.trackingLabel;
+        lastUpdate = updates.lastUpdate;
+        modalDelivered = updates.deliveredDate;
+        bodyAfterModal = await page.locator('body').innerText().catch(() => detailBody);
+        fromDomAfter = await this.extractAddressGstFromDom();
+        if (!trackingLabel) {
+          trackingLabel = this.parseTrackingLabel(detailBody) ?? this.parseTrackingLabel(bodyAfterModal);
+        }
+      }
+
+      const deliveredDate = modalDelivered ?? this.extractDeliveredDate(bodyAfterModal);
+      const deliveryStatus = await this.extractDeliveryStatus(bodyAfterModal, lastUpdate);
+      const isCancelled = /cancelled/i.test(deliveryStatus);
+      const finalTracking = isCancelled ? null : trackingLabel;
 
       await this.saveEntry(account, {
         orderId,
+        itemId,
+        unitId,
+        lineKey,
         productName,
         quantity,
         amount,
         paymentMode,
-        trackingLabel,
+        trackingLabel: finalTracking,
         deliveryStatus,
         orderPlacedDate,
-        deliveredDate,
+        deliveredDate: isCancelled ? null : deliveredDate,
         orderDetailUrl,
+        pinCode: pinCode ?? fromDomAfter.pinCode ?? this.extractPinCode(bodyAfterModal),
+        gstNumber: gstNumber ?? fromDomAfter.gstNumber ?? this.extractGstNumber(bodyAfterModal),
+        deliveryOtp: isCancelled ? null : deliveryOtp ?? this.extractDeliveryOtp(bodyAfterModal),
       });
-      seenOrderIds.add(orderId);
+      seenLineKeys.add(lineKey);
       scraped++;
 
       const details = [
         productName.slice(0, 50),
+        `qty ${quantity}`,
         amount ? `₹${amount}` : null,
-        trackingLabel ?? 'no courier id',
+        pinCode ? `PIN ${pinCode}` : null,
+        isCancelled ? 'Cancelled (no tracking)' : finalTracking ?? 'no tracking id',
         lastUpdate ?? deliveryStatus,
       ]
         .filter(Boolean)
         .join(' — ');
       const msg = `${orderId} — ${details}`;
-      console.log(`[tracking-sync] Saved: ${msg}`);
+      console.log(`[tracking-sync] Saved: ${msg} [idLine=${lineKey}]`);
       await this.callbacks.onProgress({ ordersScraped: scraped, currentOrderId: orderId, message: msg });
 
       // Back to My Orders → next loop opens the card just below
-      await this.returnToOrdersList(`after saving ${orderId}; next is index ${index + 1}`);
+      await this.returnToOrdersList(`after saving ${lineKey}; next is index ${index + 1}`);
     }
 
     return scraped;

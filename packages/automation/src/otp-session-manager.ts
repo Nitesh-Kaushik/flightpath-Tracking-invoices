@@ -130,20 +130,66 @@ class OtpSessionManager extends EventEmitter {
 
   waitForOtp(sessionId: string): Promise<string> {
     return new Promise((resolve, reject) => {
+      let settled = false;
+      const finish = (otp: string) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        clearInterval(dbPoll);
+        this.off(`otp:${sessionId}`, onOtp);
+        resolve(otp);
+      };
+
+      const onOtp = (otp: string) => finish(otp);
+
       const timer = setTimeout(async () => {
+        if (settled) return;
+        settled = true;
+        clearInterval(dbPoll);
         this.removeAllListeners(`otp:${sessionId}`);
         await prisma.otpSession.update({
           where: { id: sessionId },
           data: { status: OtpSessionStatus.Expired },
-        });
+        }).catch(() => {});
         reject(new Error(`OTP timeout for session ${sessionId}`));
       }, this.TIMEOUT_MS);
 
-      this.once(`otp:${sessionId}`, (otp: string) => {
-        clearTimeout(timer);
-        resolve(otp);
+      // Cross-process: API/agent may write OTP to DB; EventEmitter only works in-process.
+      const dbPoll = setInterval(() => {
+        void this.readResolvedOtp(sessionId).then((otp) => {
+          if (otp) {
+            this.stopAllPolls(sessionId);
+            finish(otp);
+          }
+        });
+      }, 1000);
+
+      this.once(`otp:${sessionId}`, onOtp);
+      void this.readResolvedOtp(sessionId).then((otp) => {
+        if (otp) {
+          this.stopAllPolls(sessionId);
+          finish(otp);
+        }
       });
     });
+  }
+
+  /** Read OTP written by another process (Tracking page / API webhook). */
+  async readResolvedOtp(sessionId: string): Promise<string | null> {
+    const session = await prisma.otpSession.findUnique({
+      where: { id: sessionId },
+      select: { status: true, otp: true, expiresAt: true },
+    });
+    if (!session?.otp) return null;
+    if (session.expiresAt < new Date()) return null;
+    if (
+      session.status !== OtpSessionStatus.Received &&
+      session.status !== OtpSessionStatus.Manual
+    ) {
+      return null;
+    }
+    if (!/^\d{6}$/.test(session.otp)) return null;
+    return session.otp;
   }
 
   async resolveOtp(payload: OtpPayload): Promise<{ success: boolean; message: string }> {

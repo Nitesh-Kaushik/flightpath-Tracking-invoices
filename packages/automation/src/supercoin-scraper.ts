@@ -4,6 +4,7 @@ import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { Account } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
 import { otpSessionManager } from './otp-session-manager';
+import { resolveChromeExecutable } from './chrome-path';
 
 chromium.use(StealthPlugin());
 
@@ -22,22 +23,7 @@ export class FlipkartSuperCoinScraper {
   private page: Page | null = null;
 
   private getChromePath(): string | undefined {
-    const env = process.env.CHROME_EXECUTABLE_PATH;
-    if (env) return env;
-    const candidates = [
-      'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-      'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-      '/usr/bin/google-chrome',
-      '/usr/bin/chromium-browser',
-    ];
-    return candidates.find((p) => {
-      try {
-        const fs = require('node:fs');
-        return fs.existsSync(p);
-      } catch {
-        return false;
-      }
-    });
+    return resolveChromeExecutable();
   }
 
   async fetchBalance(account: Account): Promise<number> {

@@ -29,13 +29,13 @@
  *   A: CHROME_EXECUTABLE_PATH env or auto-detect Windows/Linux paths below.
  * =============================================================================
  */
-import fs from 'node:fs';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import { chromium } from 'playwright-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import type { Account } from '@flipkart/database';
 import { decryptAccountPassword } from './crypto';
 import { persistAccountFields } from './persist-account';
+import { resolveChromeExecutable } from './chrome-path';
 
 chromium.use(StealthPlugin());
 
@@ -66,21 +66,7 @@ export interface LoginSession {
   account: Account;
 }
 function getChromePath(): string | undefined {
-  const env = process.env.CHROME_EXECUTABLE_PATH;
-  if (env) return env;
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
-    '/usr/bin/google-chrome',
-    '/usr/bin/chromium-browser',
-  ];
-  return candidates.find((p) => {
-    try {
-      return fs.existsSync(p);
-    } catch {
-      return false;
-    }
-  });
+  return resolveChromeExecutable();
 }
 
 async function randomDelay(page: Page, minMs = 50, maxMs = 2000): Promise<void> {

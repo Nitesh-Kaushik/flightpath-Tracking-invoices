@@ -10,18 +10,191 @@ import * as trackingSyncControl from '../../jobs/tracking-sync-control';
 import { runTrackingSyncInline } from '../../jobs/tracking-sync-processor';
 import { isRedisAvailable } from '../../shared/redis-health';
 import { broadcastTrackingSync } from '../../socket';
-import { FastTrackSchema, ReturnRefundSchema, RunTrackingSyncSchema, TrackingManualOtpSchema } from './tracking.validators';
+import { FastTrackSchema, ReturnRefundSchema, RunTrackingSyncSchema, TrackingManualOtpSchema, TrackingListQuerySchema } from './tracking.validators';
 import * as trackingRepo from './tracking.repository';
 import * as desktopService from '../desktop/desktop.service';
 
-const accountSelect = { account: { select: { email: true } } };
-
-export async function listRecent(user: AuthUser) {
-  return trackingRepo.findTrackingEntries({ source: 'Internal', ...ownerScope(user) }, accountSelect, 100);
+function decimalToNumber(value: unknown): number | null {
+  if (value == null) return null;
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+  }
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    'toNumber' in value &&
+    typeof (value as { toNumber: () => number }).toNumber === 'function'
+  ) {
+    const n = (value as { toNumber: () => number }).toNumber();
+    return Number.isFinite(n) ? n : null;
+  }
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
-export async function listFast(user: AuthUser) {
-  return trackingRepo.findTrackingEntries({ source: 'FastTrack', ...ownerScope(user) }, accountSelect, 100);
+function paymentOptionLabel(option: string | null | undefined): string | null {
+  if (!option) return null;
+  if (option === 'GiftCard') return 'Gift Card';
+  if (option === 'COD') return 'Cash on Delivery';
+  if (option === 'Card') return 'Card';
+  return option;
+}
+
+function isWeakProductName(name: string | null | undefined): boolean {
+  if (!name) return true;
+  return /^(color|size|seller|qty|quantity|unknown product)\s*:/i.test(name.trim()) || /^unknown product$/i.test(name.trim());
+}
+
+/** Clean scraped status strings that glued Flipkart chrome (e.g. "Delivered on Jun 19 GST &"). */
+function sanitizeDeliveryStatusDisplay(status: string | null | undefined): string {
+  if (!status) return 'Unknown';
+  let s = status.replace(/\s+/g, ' ').trim();
+  s = s.replace(/\s*(?:GST|Payment|Invoice|Seller|Qty|Color|Size|Download|Rate|&).*$/i, '').trim();
+  const datePart =
+    '(?:(?:[A-Za-z]{3},?\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}(?:\\.?,?\\s*\'?\\d{2,4})?|[A-Za-z]{3,9}\\s+\\d{1,2}(?:,?\\s*\'?\\d{2,4})?)';
+  const delivered = s.match(new RegExp(`^(Delivered(?:\\s+on\\s+${datePart})?)`, 'i'));
+  if (delivered) return delivered[1].trim();
+  const cancelled = s.match(new RegExp(`^(Cancelled(?:\\s+on\\s+${datePart})?)`, 'i'));
+  if (cancelled) return cancelled[1].trim();
+  if (/^Cancelled\b/i.test(s)) return 'Cancelled';
+  return s.slice(0, 80) || 'Unknown';
+}
+
+function cleanProductDisplay(name: string | null | undefined): string | null {
+  if (!name) return null;
+  let s = name.replace(/\s+/g, ' ').trim();
+  s = s.replace(/^(Color|Size)\s*:\s*([A-Za-z0-9 /+-]+?)(?=Payment|Seller|Qty|Amount|₹|Deliver|Cancel|$)/i, (_, _k, v) =>
+    String(v).trim(),
+  );
+  s = s.replace(/(Payment|Seller|Qty|Amount|Delivered|Cancelled|GST).*$/i, '').trim();
+  if (!s || isWeakProductName(s)) return null;
+  return s.slice(0, 200);
+}
+
+type EnrichOrderRun = Awaited<ReturnType<typeof trackingRepo.findOrderRunsByFlipkartOrderIds>>[number];
+type EnrichInvoice = Awaited<ReturnType<typeof trackingRepo.findInvoicesByOrderIds>>[number];
+
+async function enrichTrackingPage<T extends { items: Array<Record<string, unknown> & { flipkartOrderId: string }> }>(
+  page: T,
+  scope: object,
+): Promise<T> {
+  const orderIds = [...new Set(page.items.map((e) => e.flipkartOrderId).filter(Boolean))];
+  if (!orderIds.length) {
+    return {
+      ...page,
+      items: page.items.map((e) => ({
+        ...e,
+        amount: decimalToNumber(e.amount),
+        quantity: e.quantity ?? null,
+      })),
+    };
+  }
+
+  const [orderRuns, invoices] = await Promise.all([
+    trackingRepo.findOrderRunsByFlipkartOrderIds(orderIds, scope),
+    trackingRepo.findInvoicesByOrderIds(orderIds, scope),
+  ]);
+
+  const runByOrder = new Map<string, EnrichOrderRun>();
+  for (const r of orderRuns) {
+    if (r.flipkartOrderId && !runByOrder.has(r.flipkartOrderId)) runByOrder.set(r.flipkartOrderId, r);
+  }
+  const invByOrder = new Map<string, EnrichInvoice>();
+  for (const inv of invoices) {
+    if (inv.orderId && !invByOrder.has(inv.orderId)) invByOrder.set(inv.orderId, inv);
+  }
+
+  return {
+    ...page,
+    items: page.items.map((e) => {
+      const run = runByOrder.get(e.flipkartOrderId);
+      const inv = invByOrder.get(e.flipkartOrderId);
+      const linkedRun = e.orderRun as
+        | {
+            pinCode?: string | null;
+            quantity?: number | null;
+            totalPrice?: unknown;
+            cartTotal?: unknown;
+            paymentOption?: string | null;
+            gstNumber?: string | null;
+            productVariant?: string | null;
+            productColor?: string | null;
+          }
+        | null
+        | undefined;
+
+      let quantity = (e.quantity as number | null | undefined) ?? null;
+      if (quantity == null) quantity = linkedRun?.quantity ?? run?.quantity ?? null;
+
+      let amount = decimalToNumber(e.amount);
+      if (amount == null) {
+        amount =
+          decimalToNumber(linkedRun?.cartTotal) ??
+          decimalToNumber(linkedRun?.totalPrice) ??
+          decimalToNumber(run?.cartTotal) ??
+          decimalToNumber(run?.totalPrice) ??
+          decimalToNumber(inv?.totalAmount);
+      }
+
+      let paymentMode = (e.paymentMode as string | null | undefined) ?? null;
+      if (!paymentMode) {
+        paymentMode = paymentOptionLabel(linkedRun?.paymentOption) ?? paymentOptionLabel(run?.paymentOption);
+      }
+
+      const deliveryStatus = sanitizeDeliveryStatusDisplay(
+        (e.deliveryStatus as string | null | undefined) || 'Unknown',
+      );
+
+      let orderItemName = cleanProductDisplay(e.orderItemName as string | null | undefined);
+      if (!orderItemName || isWeakProductName(orderItemName)) {
+        const source = linkedRun ?? run;
+        if (source) {
+          const bits = [source.productVariant, source.productColor].filter(Boolean);
+          if (bits.length) orderItemName = bits.join(' · ');
+        }
+        if (!orderItemName) orderItemName = cleanProductDisplay(e.orderItemName as string | null | undefined);
+      }
+
+      let pinCode = (e.pinCode as string | null | undefined) ?? null;
+      if (!pinCode) pinCode = linkedRun?.pinCode ?? run?.pinCode ?? null;
+
+      let gstNumber = (e.gstNumber as string | null | undefined) ?? null;
+      if (!gstNumber) gstNumber = linkedRun?.gstNumber ?? run?.gstNumber ?? inv?.gstNumber ?? null;
+
+      return {
+        ...e,
+        quantity,
+        amount,
+        paymentMode,
+        deliveryStatus,
+        orderItemName,
+        pinCode,
+        gstNumber,
+      };
+    }),
+  };
+}
+
+export async function listRecent(user: AuthUser, query: unknown = {}) {
+  const { page, pageSize } = TrackingListQuerySchema.parse(query);
+  const scope = ownerScope(user);
+  const result = await trackingRepo.findTrackingEntriesPage(
+    { source: 'Internal', ...scope },
+    { page, pageSize, orderBy: 'capturedAt' },
+  );
+  return enrichTrackingPage(result, scope);
+}
+
+export async function listFast(user: AuthUser, query: unknown = {}) {
+  const { page, pageSize } = TrackingListQuerySchema.parse(query);
+  const scope = ownerScope(user);
+  const result = await trackingRepo.findTrackingEntriesPage(
+    { source: 'FastTrack', ...scope },
+    { page, pageSize, orderBy: 'capturedAt' },
+  );
+  return enrichTrackingPage(result, scope);
 }
 
 export async function createFast(user: AuthUser, body: unknown) {
@@ -34,8 +207,15 @@ export async function createFast(user: AuthUser, body: unknown) {
   return { status: 201 as const, body: entry };
 }
 
-export async function listMerged(user: AuthUser) {
-  return trackingRepo.findTrackingEntriesMerged(ownerScope(user));
+export async function listMerged(user: AuthUser, query: unknown = {}) {
+  const { page, pageSize } = TrackingListQuerySchema.parse(query);
+  const scope = ownerScope(user);
+  const result = await trackingRepo.findTrackingEntriesPage(scope, {
+    page,
+    pageSize,
+    orderBy: 'updatedAt',
+  });
+  return enrichTrackingPage(result, scope);
 }
 
 export async function exportTracking(user: AuthUser, res: Response) {
@@ -252,6 +432,30 @@ export async function cancelAllTrackingSync(user: AuthUser) {
   }
 
   return { status: 200 as const, body: { stopped: active.length } };
+}
+
+/** Permanently remove a sync run card. Cancels first if still active. */
+export async function deleteTrackingSyncRun(user: AuthUser, id: string, res: Response) {
+  if (!(await assertOwnsRecord(user, 'trackingSyncRun', id, res))) return null;
+
+  const scope = ownerScope(user);
+  const run = await prisma.trackingSyncRun.findFirst({ where: { id, ...scope } });
+  if (!run) {
+    res.status(404).json({ error: 'Sync run not found' });
+    return null;
+  }
+
+  if (['Queued', 'LoggingIn', 'Running'].includes(run.status)) {
+    await trackingRepo.markTrackingSyncRunCancelled(id).catch(() => {});
+    broadcastTrackingSync(id, 'Cancelled', { message: 'Cancelled by user' });
+    await trackingSyncControl.requestCancel(id);
+    if (await isRedisAvailable()) {
+      await removeTrackingSyncJob(id);
+    }
+  }
+
+  await trackingRepo.deleteTrackingSyncRun(id);
+  return { status: 200 as const, body: { deleted: true, id } };
 }
 
 export async function getPendingOtp(user: AuthUser, id: string, res: Response) {

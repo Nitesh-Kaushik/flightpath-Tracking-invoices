@@ -89,11 +89,13 @@ export async function restoreSession(): Promise<{
 
   const access = localStorage.getItem('accessToken');
   const refresh = localStorage.getItem('refreshToken');
+  const timeoutMs = 10_000;
 
   if (access) {
     try {
       const meRes = await fetch(`${getApiBase()}/api/auth/me`, {
         headers: { Authorization: `Bearer ${access}` },
+        signal: AbortSignal.timeout(timeoutMs),
       });
       if (meRes.ok) {
         const user = await meRes.json();
@@ -116,13 +118,15 @@ export async function restoreSession(): Promise<{
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: refresh }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!res.ok) return null;
-    const tokens = await res.json() as { accessToken: string; refreshToken: string };
+    const tokens = (await res.json()) as { accessToken: string; refreshToken: string };
     setTokens(tokens.accessToken, tokens.refreshToken);
 
     const meRes = await fetch(`${getApiBase()}/api/auth/me`, {
       headers: { Authorization: `Bearer ${tokens.accessToken}` },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (!meRes.ok) return null;
     const user = await meRes.json();

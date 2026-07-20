@@ -1,6 +1,8 @@
 import type { Prisma } from '@flipkart/database';
 import { prisma } from '@flipkart/database';
 
+const accountSelect = { account: { select: { email: true } } } as const;
+
 export async function findTrackingEntries(
   where: Prisma.TrackingEntryWhereInput,
   include?: Prisma.TrackingEntryInclude,
@@ -12,6 +14,46 @@ export async function findTrackingEntries(
     take,
     include,
   });
+}
+
+export async function findTrackingEntriesPage(
+  where: Prisma.TrackingEntryWhereInput,
+  opts: { page: number; pageSize: number; orderBy?: 'capturedAt' | 'updatedAt' },
+) {
+  const { page, pageSize, orderBy = 'updatedAt' } = opts;
+  const skip = (page - 1) * pageSize;
+  const [items, total] = await Promise.all([
+    prisma.trackingEntry.findMany({
+      where,
+      orderBy: { [orderBy]: 'desc' },
+      skip,
+      take: pageSize,
+      include: {
+        ...accountSelect,
+        orderRun: {
+          select: {
+            productUrl: true,
+            pinCode: true,
+            quantity: true,
+            totalPrice: true,
+            cartTotal: true,
+            paymentOption: true,
+            gstNumber: true,
+            productVariant: true,
+            productColor: true,
+          },
+        },
+      },
+    }),
+    prisma.trackingEntry.count({ where }),
+  ]);
+  return {
+    items,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
 }
 
 export async function findTrackingEntriesMerged(where: object) {
@@ -80,5 +122,29 @@ export async function markTrackingSyncRunCancelled(id: string) {
   return prisma.trackingSyncRun.update({
     where: { id },
     data: { status: 'Cancelled', errorMessage: 'Cancelled by user' },
+  });
+}
+
+export async function deleteTrackingSyncRun(id: string) {
+  return prisma.trackingSyncRun.delete({ where: { id } });
+}
+
+/** Lookup checkout runs by Flipkart order id for enriching sparse TrackingEntry rows. */
+export async function findOrderRunsByFlipkartOrderIds(orderIds: string[], where: object) {
+  if (!orderIds.length) return [];
+  return prisma.orderRun.findMany({
+    where: { flipkartOrderId: { in: orderIds }, ...where },
+    select: {
+      flipkartOrderId: true,
+      quantity: true,
+      totalPrice: true,
+      cartTotal: true,
+      paymentOption: true,
+      pinCode: true,
+      gstNumber: true,
+      productVariant: true,
+      productColor: true,
+      status: true,
+    },
   });
 }
