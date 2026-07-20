@@ -270,6 +270,13 @@ export async function completeJob(
       resultJson: (body.result as object) ?? undefined,
     },
   });
+
+  const outcome = body.ok === false ? 'FAILURE' : 'SUCCESS';
+  console.log(
+    `[desktop-job] ${outcome} id=${job.id} action=${job.action} owner=${user.sub}` +
+      (body.error ? ` error=${String(body.error).slice(0, 300)}` : ''),
+  );
+
   return { status: 200 as const, body: { ok: true } };
 }
 

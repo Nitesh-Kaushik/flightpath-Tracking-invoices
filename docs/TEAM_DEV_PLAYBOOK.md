@@ -2,7 +2,8 @@
 
 **Audience:** new joiners (Ritik, Vishal, Garima, Nitesh, future hires)  
 **Windows scripts:** `team\README.txt`  
-**Full process:** [TEAM_WORKFLOW.md](./TEAM_WORKFLOW.md)
+**Full process:** [TEAM_WORKFLOW.md](./TEAM_WORKFLOW.md)  
+**Lead integrate-after-team-PR:** [TEAM_UPDATE_FLOW.md](./TEAM_UPDATE_FLOW.md)
 
 ---
 
@@ -80,7 +81,8 @@ apps/api/src/modules/<feature>/
 | Exports / invoices | Download to this PC | Download to this PC |
 
 Keep the agent running (`RUN-EXE` or `RUN-LOCAL-AGENT`) whenever you Login / refresh SuperCoins / add gift cards / checkout against VPS.  
-Details: `docs/DESKTOP_CLIENT_EXE.md`
+Task success/failure lines append to `%APPDATA%\FlipkartSuite\logs\tasks-YYYY-MM-DD.jsonl`.  
+Details: `docs/DESKTOP_CLIENT_EXE.md` · Lead merge flow: `docs/TEAM_UPDATE_FLOW.md`
 
 ### FAQ
 

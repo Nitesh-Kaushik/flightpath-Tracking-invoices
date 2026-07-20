@@ -28,6 +28,7 @@ import type { Account } from '@flipkart/database';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { logTaskFailure, logTaskStart, logTaskSuccess } from './task-log';
 
 type Config = {
   apiUrl: string;
@@ -323,16 +324,23 @@ async function loop() {
       console.log(
         `[agent] Claimed ${claimed.job.action} job ${claimed.job.id} (${claimed.accounts.length} account(s))`,
       );
+      const startedAt = logTaskStart(
+        claimed.job.id,
+        claimed.job.action,
+        claimed.job.accountIds ?? [],
+      );
       try {
         const result = await runClaimedJob(cfg, claimed);
         await api(cfg, 'POST', `/api/desktop/jobs/${claimed.job.id}/complete`, token, {
           ok: true,
           result,
         });
+        logTaskSuccess(claimed.job.id, claimed.job.action, startedAt, result);
         console.log(`[agent] Job ${claimed.job.id} done`);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[agent] Job failed:`, message);
+        logTaskFailure(claimed.job.id, claimed.job.action, startedAt, message);
         await api(cfg, 'POST', `/api/desktop/jobs/${claimed.job.id}/complete`, token, {
           ok: false,
           error: message,

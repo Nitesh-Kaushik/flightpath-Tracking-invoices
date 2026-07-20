@@ -17,13 +17,16 @@ team\RUN-LOCAL-AGENT.bat
 
 Or FlipkartSuite.exe starts the agent when you open the VPS dashboard.
 
-Config file: `%APPDATA%\FlipkartSuite\agent.json`
+## Task logs (success / failure)
 
-```json
-{
-  "apiUrl": "https://api.flipkart.flightpath.co.in",
-  "email": "member@example.com",
-  "password": "your-password",
-  "label": "office-pc-1"
-}
-```
+Each claimed job writes one JSON line to:
+
+`%APPDATA%\FlipkartSuite\logs\tasks-YYYY-MM-DD.jsonl`
+
+| `level` | Meaning |
+|---------|---------|
+| `info` | Job claimed |
+| `success` | Completed; synced to API |
+| `failure` | Error text + duration |
+
+Also reported to the API (`DesktopAutomationJob`) and VPS API logs as `[desktop-job] SUCCESS|FAILURE …`.
